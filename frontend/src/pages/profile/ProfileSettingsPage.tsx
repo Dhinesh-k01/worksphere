@@ -1,0 +1,235 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import {
+  Avatar,
+  Box,
+  Chip,
+  Divider,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { AxiosError } from 'axios';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { LoadingButton } from '../../components/common/LoadingButton';
+import { useToast } from '../../components/common/ToastProvider';
+import { useAuth } from '../../context/AuthContext';
+import { authService } from '../../services/authService';
+import { useAppDispatch } from '../../store/hooks';
+import { updateProfileUser } from '../../store/slices/authSlice';
+import {
+  changePasswordFormSchema,
+  profileFormSchema,
+} from '../../validators/schemas';
+
+type ProfileValues = z.infer<typeof profileFormSchema>;
+type PasswordValues = z.infer<typeof changePasswordFormSchema>;
+
+export const ProfileSettingsPage = () => {
+  const { user } = useAuth();
+  const dispatch = useAppDispatch();
+  const { showSuccess, showError } = useToast();
+
+  const profileForm = useForm<ProfileValues>({
+    resolver: zodResolver(profileFormSchema),
+    mode: 'onTouched',
+    defaultValues: {
+      firstName: user?.firstName ?? '',
+      lastName: user?.lastName ?? '',
+    },
+  });
+
+  const passwordForm = useForm<PasswordValues>({
+    resolver: zodResolver(changePasswordFormSchema),
+    mode: 'onTouched',
+    defaultValues: {
+      currentPassword: '',
+      newPassword: '',
+      confirmPassword: '',
+    },
+  });
+
+  const onSaveProfile = async (values: ProfileValues) => {
+    try {
+      await dispatch(updateProfileUser(values)).unwrap();
+      showSuccess('Profile updated successfully');
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ message?: string }>;
+      showError(axiosErr.response?.data?.message || 'Unable to update profile');
+    }
+  };
+
+  const onChangePassword = async (values: PasswordValues) => {
+    try {
+      await authService.changePassword({
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      });
+      passwordForm.reset();
+      showSuccess('Password changed successfully');
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ message?: string }>;
+      showError(axiosErr.response?.data?.message || 'Unable to change password');
+    }
+  };
+
+  const initials = user
+    ? `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase()
+    : 'WS';
+
+  return (
+    <Box sx={{ maxWidth: 920 }}>
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="h4" gutterBottom>
+          Profile &amp; Settings
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          Manage your personal details, role summary, and account security.
+        </Typography>
+      </Box>
+
+      <Stack spacing={3}>
+        <Paper variant="outlined" sx={{ p: 3, borderRadius: 2.5 }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2.5}
+            alignItems={{ xs: 'flex-start', sm: 'center' }}
+            sx={{ mb: 3 }}
+          >
+            <Avatar
+              sx={{
+                width: 56,
+                height: 56,
+                bgcolor: 'primary.main',
+                fontSize: 20,
+                fontWeight: 700,
+              }}
+            >
+              {initials}
+            </Avatar>
+            <Box>
+              <Typography variant="h6">
+                {user?.firstName} {user?.lastName}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                {user?.email}
+              </Typography>
+              <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                {user?.roles.map((r) => (
+                  <Chip
+                    key={r}
+                    label={r.replace('_', ' ')}
+                    size="small"
+                    color="primary"
+                    variant="outlined"
+                    sx={{ textTransform: 'capitalize' }}
+                  />
+                ))}
+              </Stack>
+            </Box>
+          </Stack>
+
+          <Divider sx={{ mb: 3 }} />
+
+          <Box component="form" onSubmit={profileForm.handleSubmit(onSaveProfile)} noValidate>
+            <Typography variant="subtitle1" gutterBottom>
+              Personal Information
+            </Typography>
+            <Stack spacing={2} sx={{ mt: 1.5, maxWidth: 560 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="First Name"
+                  fullWidth
+                  required
+                  {...profileForm.register('firstName')}
+                  error={Boolean(profileForm.formState.errors.firstName)}
+                  helperText={profileForm.formState.errors.firstName?.message}
+                />
+                <TextField
+                  label="Last Name"
+                  fullWidth
+                  required
+                  {...profileForm.register('lastName')}
+                  error={Boolean(profileForm.formState.errors.lastName)}
+                  helperText={profileForm.formState.errors.lastName?.message}
+                />
+              </Stack>
+              <TextField
+                label="Email Address"
+                value={user?.email ?? ''}
+                disabled
+                fullWidth
+                helperText="Contact your administrator to change your work email."
+              />
+              <Box>
+                <LoadingButton
+                  type="submit"
+                  variant="contained"
+                  loading={profileForm.formState.isSubmitting}
+                  loadingText="Saving..."
+                >
+                  Save Profile
+                </LoadingButton>
+              </Box>
+            </Stack>
+          </Box>
+        </Paper>
+
+        <Paper variant="outlined" sx={{ p: 3, borderRadius: 2.5 }}>
+          <Box
+            component="form"
+            onSubmit={passwordForm.handleSubmit(onChangePassword)}
+            noValidate
+          >
+            <Typography variant="subtitle1" gutterBottom>
+              Change Password
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Use at least 8 characters with uppercase, lowercase, and a number.
+            </Typography>
+            <Stack spacing={2} sx={{ maxWidth: 460 }}>
+              <TextField
+                label="Current Password"
+                type="password"
+                fullWidth
+                required
+                {...passwordForm.register('currentPassword')}
+                error={Boolean(passwordForm.formState.errors.currentPassword)}
+                helperText={passwordForm.formState.errors.currentPassword?.message}
+              />
+              <TextField
+                label="New Password"
+                type="password"
+                fullWidth
+                required
+                {...passwordForm.register('newPassword')}
+                error={Boolean(passwordForm.formState.errors.newPassword)}
+                helperText={passwordForm.formState.errors.newPassword?.message}
+              />
+              <TextField
+                label="Confirm New Password"
+                type="password"
+                fullWidth
+                required
+                {...passwordForm.register('confirmPassword')}
+                error={Boolean(passwordForm.formState.errors.confirmPassword)}
+                helperText={passwordForm.formState.errors.confirmPassword?.message}
+              />
+              <Box>
+                <LoadingButton
+                  type="submit"
+                  variant="contained"
+                  loading={passwordForm.formState.isSubmitting}
+                  loadingText="Updating password..."
+                >
+                  Update Password
+                </LoadingButton>
+              </Box>
+            </Stack>
+          </Box>
+        </Paper>
+      </Stack>
+    </Box>
+  );
+};

@@ -1,0 +1,101 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Provider } from 'react-redux';
+import { CssBaseline, ThemeProvider } from '@mui/material';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV3';
+import { store } from './store';
+import { theme } from './theme/theme';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './components/common/ToastProvider';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { PermissionRoute } from './components/PermissionRoute';
+import { MainLayout } from './layouts/MainLayout';
+import { DashboardPage } from './pages/DashboardPage';
+import { LoginPage } from './pages/auth/LoginPage';
+import { RegisterPage } from './pages/auth/RegisterPage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { RolesPage } from './pages/admin/RolesPage';
+import { AuditLogsPage } from './pages/admin/AuditLogsPage';
+import { DepartmentsPage } from './pages/departments/DepartmentsPage';
+import { EmployeesPage } from './pages/employees/EmployeesPage';
+import { ProjectsPage } from './pages/projects/ProjectsPage';
+import { TasksPage } from './pages/tasks/TasksPage';
+import { AttendanceLeavePage } from './pages/attendance/AttendanceLeavePage';
+import { AnalyticsPage } from './pages/analytics/AnalyticsPage';
+import { ProfileSettingsPage } from './pages/profile/ProfileSettingsPage';
+
+export function App() {
+  return (
+    <Provider store={store}>
+      <ThemeProvider theme={theme}>
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <CssBaseline />
+          <ToastProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <Routes>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+                  <Route element={<ProtectedRoute />}>
+                    <Route element={<MainLayout />}>
+                      <Route path="/" element={<DashboardPage />} />
+                      <Route path="/profile" element={<ProfileSettingsPage />} />
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['employee.read']} />}
+                      >
+                        <Route path="/employees" element={<EmployeesPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['department.read']} />}
+                      >
+                        <Route path="/departments" element={<DepartmentsPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['project.read']} />}
+                      >
+                        <Route path="/projects" element={<ProjectsPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['task.read']} />}
+                      >
+                        <Route path="/tasks" element={<TasksPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['attendance.read']} />}
+                      >
+                        <Route path="/attendance" element={<AttendanceLeavePage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['reports.read']} />}
+                      >
+                        <Route path="/analytics" element={<AnalyticsPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['roles.manage']} />}
+                      >
+                        <Route path="/roles" element={<RolesPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['audit.read']} />}
+                      >
+                        <Route path="/audit-logs" element={<AuditLogsPage />} />
+                      </Route>
+                    </Route>
+                  </Route>
+
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </BrowserRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </LocalizationProvider>
+      </ThemeProvider>
+    </Provider>
+  );
+}
+
+export default App;

@@ -1,0 +1,93 @@
+import { Document, Schema, Types, model } from 'mongoose';
+
+export interface IUser extends Document {
+  email: string;
+  passwordHash: string;
+  firstName: string;
+  lastName: string;
+  countryCode?: string;
+  mobileNumber?: string;
+  phoneE164?: string;
+  roles: Types.ObjectId[];
+  employeeId?: Types.ObjectId;
+  isActive: boolean;
+  lastLoginAt?: Date;
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const userSchema = new Schema<IUser>(
+  {
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+    },
+    passwordHash: {
+      type: String,
+      required: true,
+      select: false,
+    },
+    firstName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    lastName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    countryCode: {
+      type: String,
+      trim: true,
+    },
+    mobileNumber: {
+      type: String,
+      trim: true,
+    },
+    phoneE164: {
+      type: String,
+      trim: true,
+    },
+    roles: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'Role',
+        required: true,
+      },
+    ],
+    employeeId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Employee',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    lastLoginAt: {
+      type: Date,
+    },
+    passwordResetTokenHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      select: false,
+    },
+  },
+  {
+    timestamps: true,
+    collection: 'users',
+  }
+);
+
+userSchema.index({ employeeId: 1 }, { sparse: true });
+userSchema.index({ isActive: 1 });
+
+export const User = model<IUser>('User', userSchema);

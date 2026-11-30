@@ -1,0 +1,71 @@
+import { Router } from 'express';
+import {
+  addTaskAttachment,
+  addTaskComment,
+  createTask,
+  getTaskById,
+  listTasks,
+  updateTask,
+  updateTaskStatus,
+} from '../controllers/task.controller.js';
+import { authenticate } from '../middlewares/auth.middleware.js';
+import { requirePermissions } from '../middlewares/rbac.middleware.js';
+import { validateRequest } from '../middlewares/validate.middleware.js';
+import { objectIdParamSchema } from '../validators/common.validator.js';
+import {
+  addTaskAttachmentSchema,
+  addTaskCommentSchema,
+  createTaskSchema,
+  listTasksQuerySchema,
+  updateTaskSchema,
+  updateTaskStatusSchema,
+} from '../validators/task.validator.js';
+
+const router = Router();
+
+router.use(authenticate);
+
+router.get(
+  '/',
+  requirePermissions('task.read'),
+  validateRequest({ query: listTasksQuerySchema }),
+  listTasks
+);
+router.get(
+  '/:id',
+  requirePermissions('task.read'),
+  validateRequest({ params: objectIdParamSchema }),
+  getTaskById
+);
+router.post(
+  '/',
+  requirePermissions('task.create'),
+  validateRequest({ body: createTaskSchema }),
+  createTask
+);
+router.patch(
+  '/:id',
+  requirePermissions('task.update'),
+  validateRequest({ params: objectIdParamSchema, body: updateTaskSchema }),
+  updateTask
+);
+router.patch(
+  '/:id/status',
+  requirePermissions('task.update'),
+  validateRequest({ params: objectIdParamSchema, body: updateTaskStatusSchema }),
+  updateTaskStatus
+);
+router.post(
+  '/:id/comments',
+  requirePermissions('task.read'),
+  validateRequest({ params: objectIdParamSchema, body: addTaskCommentSchema }),
+  addTaskComment
+);
+router.post(
+  '/:id/attachments',
+  requirePermissions('task.update'),
+  validateRequest({ params: objectIdParamSchema, body: addTaskAttachmentSchema }),
+  addTaskAttachment
+);
+
+export default router;

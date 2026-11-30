@@ -1,0 +1,40 @@
+import { Router } from 'express';
+import attendanceRoutes from './attendance.routes.js';
+import auditLogRoutes from './auditLog.routes.js';
+import authRoutes from './auth.routes.js';
+import dashboardRoutes from './dashboard.routes.js';
+import departmentRoutes from './department.routes.js';
+import employeeRoutes from './employee.routes.js';
+import healthRoutes from './health.routes.js';
+import jobRoutes from './job.routes.js';
+import leaveRoutes from './leave.routes.js';
+import metaRoutes from './meta.routes.js';
+import notificationRoutes from './notification.routes.js';
+import projectRoutes from './project.routes.js';
+import reportRoutes from './report.routes.js';
+import roleRoutes from './role.routes.js';
+import storageRoutes from './storage.routes.js';
+import taskRoutes from './task.routes.js';
+import userRoutes from './user.routes.js';
+
+const router = Router();
+
+router.use('/health', healthRoutes);
+router.use('/meta', metaRoutes);
+router.use('/auth', authRoutes);
+router.use('/roles', roleRoutes);
+router.use('/users', userRoutes);
+router.use('/dashboard', dashboardRoutes);
+router.use('/departments', departmentRoutes);
+router.use('/employees', employeeRoutes);
+router.use('/projects', projectRoutes);
+router.use('/tasks', taskRoutes);
+router.use('/attendance', attendanceRoutes);
+router.use('/leave', leaveRoutes);
+router.use('/notifications', notificationRoutes);
+router.use('/audit-logs', auditLogRoutes);
+router.use('/reports', reportRoutes);
+router.use('/jobs', jobRoutes);
+router.use('/storage', storageRoutes);
+
+export default router;

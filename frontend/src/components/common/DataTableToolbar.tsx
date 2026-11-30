@@ -1,0 +1,141 @@
+import React from 'react';
+import {
+  Box,
+  Button,
+  IconButton,
+  InputAdornment,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import {
+  Clear as ClearIcon,
+  FilterAltOff as FilterAltOffIcon,
+  Search as SearchIcon,
+} from '@mui/icons-material';
+
+interface DataTableToolbarProps {
+  search: string;
+  onSearchChange: (value: string) => void;
+  searchPlaceholder?: string;
+  hasActiveFilters: boolean;
+  onClearAll: () => void;
+  onClearFiltersOnly?: () => void;
+  activeFilterCount?: number;
+  children?: React.ReactNode;
+  actions?: React.ReactNode;
+}
+
+export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
+  search,
+  onSearchChange,
+  searchPlaceholder = 'Search...',
+  hasActiveFilters,
+  onClearAll,
+  onClearFiltersOnly,
+  activeFilterCount = 0,
+  children,
+  actions,
+}) => {
+  const showClearAll = hasActiveFilters || Boolean(search);
+
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 2,
+        mb: 2.5,
+        borderRadius: 2,
+        bgcolor: 'background.paper',
+      }}
+    >
+      <Stack spacing={1.5}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 1.5,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <TextField
+            size="small"
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={searchPlaceholder}
+            sx={{ minWidth: { xs: '100%', sm: 280 }, flex: { sm: '1 1 280px' }, maxWidth: 420 }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" color="action" />
+                </InputAdornment>
+              ),
+              endAdornment: search ? (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    aria-label="Clear search"
+                    onClick={() => onSearchChange('')}
+                    edge="end"
+                  >
+                    <ClearIcon fontSize="small" />
+                  </IconButton>
+                </InputAdornment>
+              ) : undefined,
+            }}
+          />
+
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            {onClearFiltersOnly && activeFilterCount > 0 && (
+              <Button
+                size="small"
+                variant="outlined"
+                color="inherit"
+                startIcon={<FilterAltOffIcon fontSize="small" />}
+                onClick={onClearFiltersOnly}
+              >
+                Clear Filters ({activeFilterCount})
+              </Button>
+            )}
+            {showClearAll && (
+              <Button
+                size="small"
+                variant="text"
+                color="secondary"
+                startIcon={<ClearIcon fontSize="small" />}
+                onClick={onClearAll}
+              >
+                Clear All
+              </Button>
+            )}
+            {actions}
+          </Stack>
+        </Box>
+
+        {children && (
+          <Box
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 1.5,
+              alignItems: 'center',
+              pt: 0.5,
+            }}
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              fontWeight={600}
+              sx={{ mr: 0.5, textTransform: 'uppercase', letterSpacing: 0.5 }}
+            >
+              Filters:
+            </Typography>
+            {children}
+          </Box>
+        )}
+      </Stack>
+    </Paper>
+  );
+};
