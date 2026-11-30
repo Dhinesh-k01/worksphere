@@ -26,6 +26,7 @@ import {
   Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import ExitToAppOutlinedIcon from '@mui/icons-material/ExitToAppOutlined';
 import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined';
 import SearchIcon from '@mui/icons-material/Search';
@@ -48,12 +49,14 @@ interface ConversationMembersPanelProps {
   conversationId: string;
   onClose?: () => void;
   onMembersLoaded?: (count: number) => void;
+  onLeftGroup?: () => void;
 }
 
 export const ConversationMembersPanel = ({
   conversationId,
   onClose,
   onMembersLoaded,
+  onLeftGroup,
 }: ConversationMembersPanelProps) => {
   const { showSuccess, showError } = useToast();
   const [data, setData] = useState<ConversationMembersResponse | null>(null);
@@ -69,6 +72,9 @@ export const ConversationMembersPanel = ({
 
   const [removeTarget, setRemoveTarget] = useState<ConversationMemberInfo | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [readdingUserId, setReaddingUserId] = useState<string | null>(null);
 
   const loadMembers = useCallback(async () => {
     try {
@@ -93,6 +99,15 @@ export const ConversationMembersPanel = ({
   });
   useSocketEvent<{ conversationId?: string }>('conversation:member:updated', () => {
     void loadMembers();
+  });
+  useSocketEvent<{ conversationId?: string }>('conversation:members:updated', (p) => {
+    if (!p?.conversationId || p.conversationId === conversationId) void loadMembers();
+  });
+  useSocketEvent<{ conversationId?: string }>('conversation:member:left', (p) => {
+    if (!p?.conversationId || p.conversationId === conversationId) void loadMembers();
+  });
+  useSocketEvent<{ conversationId?: string }>('conversation:member:added', (p) => {
+    if (!p?.conversationId || p.conversationId === conversationId) void loadMembers();
   });
   useSocketEvent('task:updated', () => {
     if (data?.conversationType === 'task') void loadMembers();
@@ -157,6 +172,33 @@ export const ConversationMembersPanel = ({
       showError(errMsg(err, 'Failed to remove member'));
     } finally {
       setRemoving(false);
+    }
+  };
+
+  const handleConfirmLeave = async () => {
+    setLeaving(true);
+    try {
+      await chatService.leaveConversation(conversationId);
+      showSuccess('You have left the group conversation');
+      setLeaveOpen(false);
+      onLeftGroup?.();
+    } catch (err) {
+      showError(errMsg(err, 'Failed to leave group'));
+    } finally {
+      setLeaving(false);
+    }
+  };
+
+  const handleReadd = async (userId: string, name: string) => {
+    setReaddingUserId(userId);
+    try {
+      await chatService.readdChatMember(conversationId, userId);
+      showSuccess(`${name} was added back to the group`);
+      await loadMembers();
+    } catch (err) {
+      showError(errMsg(err, 'Failed to re-add member'));
+    } finally {
+      setReaddingUserId(null);
     }
   };
 
@@ -322,9 +364,63 @@ export const ConversationMembersPanel = ({
                 );
               })}
             </List>
+            {data.conversationType === 'project' &&
+              data.canManageMembers &&
+              (data.formerMembers?.length ?? 0) > 0 && (
+                <Box sx={{ px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider', bgcolor: '#F8FAFC' }}>
+                  <Typography variant="caption" fontWeight={700} color="text.secondary" display="block" sx={{ mb: 1 }}>
+                    FORMER GROUP MEMBERS ({data.formerMembers!.length})
+                  </Typography>
+                  <Stack spacing={1}>
+                    {data.formerMembers!.map((fm) => (
+                      <Stack
+                        key={fm.employeeId}
+                        direction="row"
+                        alignItems="center"
+                        justifyContent="space-between"
+                        spacing={1}
+                      >
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" noWrap>
+                            {fm.name}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            {fm.membershipStatus === 'left' ? 'Left group' : 'Removed'}
+                          </Typography>
+                        </Box>
+                        {fm.userId && (
+                          <LoadingButton
+                            size="small"
+                            variant="outlined"
+                            loading={readdingUserId === fm.userId}
+                            onClick={() => void handleReadd(fm.userId!, fm.name)}
+                          >
+                            Re-add
+                          </LoadingButton>
+                        )}
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Box>
+              )}
           </>
         )}
       </Box>
+
+      {data?.conversationType === 'project' && data.canLeaveGroup && (
+        <Box sx={{ p: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+          <Button
+            fullWidth
+            color="error"
+            variant="outlined"
+            size="small"
+            startIcon={<ExitToAppOutlinedIcon fontSize="small" />}
+            onClick={() => setLeaveOpen(true)}
+          >
+            Leave Group
+          </Button>
+        </Box>
+      )}
 
       {/* Add Project Members Dialog */}
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="xs" fullWidth>
@@ -412,6 +508,30 @@ export const ConversationMembersPanel = ({
             onClick={handleConfirmRemove}
           >
             Remove Member
+          </LoadingButton>
+        </DialogActions>
+      </Dialog>
+
+      {/* Leave Group Confirmation Dialog */}
+      <Dialog open={leaveOpen} onClose={() => setLeaveOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Leave {data?.project?.name ?? 'Group'}?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1.5 }}>
+            Are you sure you want to leave the <strong>{data?.project?.name ?? 'this'}</strong> group? You will no longer receive new messages from this conversation unless you are added again.
+          </Typography>
+          <Alert severity="info">
+            Your project tasks and project assignments will not be affected.
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLeaveOpen(false)}>Cancel</Button>
+          <LoadingButton
+            variant="contained"
+            color="error"
+            loading={leaving}
+            onClick={handleConfirmLeave}
+          >
+            Leave Group
           </LoadingButton>
         </DialogActions>
       </Dialog>

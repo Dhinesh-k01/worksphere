@@ -58,7 +58,7 @@ export class AuthService {
   }
 
   async register(
-    input: { firstName: string; lastName: string; email: string; password: string },
+    input: { firstName: string; lastName?: string; email: string; password: string },
     meta: RequestMeta
   ): Promise<AuthSessionResult> {
     const normalizedEmail = input.email.trim().toLowerCase();
@@ -73,7 +73,7 @@ export class AuthService {
       const createdUser = await userRepository.create(
         {
           firstName: input.firstName.trim(),
-          lastName: input.lastName.trim(),
+          lastName: (input.lastName ?? '').trim(),
           email: normalizedEmail,
           passwordHash,
           roles: [defaultRole._id as never],
@@ -287,11 +287,12 @@ export class AuthService {
 
   async updateProfile(
     userId: string,
-    input: { firstName: string; lastName: string },
+    input: { firstName: string; lastName?: string },
     meta: RequestMeta
   ): Promise<AuthenticatedUser> {
+    const safeLastName = (input.lastName ?? '').trim();
     await userRepository.updateById(userId, {
-      $set: { firstName: input.firstName, lastName: input.lastName },
+      $set: { firstName: input.firstName.trim(), lastName: safeLastName },
     });
 
     await auditLogRepository.create({
@@ -299,7 +300,7 @@ export class AuthService {
       action: 'auth.profile_update',
       entityType: 'User',
       entityId: userId as unknown as never,
-      metadata: { firstName: input.firstName, lastName: input.lastName },
+      metadata: { firstName: input.firstName.trim(), lastName: safeLastName },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });

@@ -3,16 +3,21 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Box,
   Button,
+  Checkbox,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  ListItemText,
   MenuItem,
   Paper,
+  Select,
   Stack,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -29,6 +34,8 @@ import { LoadingButton } from '../../components/common/LoadingButton';
 import { StatusChip } from '../../components/common/StatusChip';
 import { useToast } from '../../components/common/ToastProvider';
 import { isTaskOverdue, KANBAN_COLUMNS, KanbanBoard } from '../../components/tasks/KanbanBoard';
+import { TaskChatButton } from '../../components/tasks/TaskChatButton';
+import { useAuth } from '../../context/AuthContext';
 import { usePermission } from '../../hooks/usePermission';
 import { useSocketEvent } from '../../hooks/useSocketEvent';
 import { useCanMoveTask, useTaskTransition } from '../../hooks/useTaskTransition';
@@ -42,6 +49,7 @@ type TaskFormValues = z.infer<typeof taskFormSchema>;
 
 
 export const TasksPage = () => {
+  const { user } = useAuth();
   const { hasPermission } = usePermission();
   const { showSuccess, showError } = useToast();
 
@@ -70,6 +78,9 @@ export const TasksPage = () => {
     control,
     handleSubmit,
     reset,
+    watch,
+    setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<TaskFormValues>({
     resolver: zodResolver(taskFormSchema),
@@ -78,7 +89,8 @@ export const TasksPage = () => {
       title: '',
       description: '',
       projectId: '',
-      assigneeId: '',
+      reporterId: '',
+      assigneeIds: [],
       priority: 'medium',
       status: 'todo',
       dueDate: '',
@@ -146,11 +158,14 @@ export const TasksPage = () => {
 
   const onCreateTask = async (values: TaskFormValues) => {
     try {
+      const [primaryAssignee, ...extraCollaborators] = values.assigneeIds ?? [];
       await taskService.create({
         title: values.title.trim(),
         description: values.description?.trim(),
         projectId: values.projectId,
-        assigneeId: values.assigneeId || null,
+        reporterId: values.reporterId || undefined,
+        assigneeId: primaryAssignee || null,
+        collaboratorIds: extraCollaborators,
         priority: values.priority,
         status: values.status,
         dueDate: values.dueDate || null,
@@ -212,11 +227,22 @@ export const TasksPage = () => {
     },
     {
       id: 'assignee',
-      label: 'Assignee',
-      render: (row) =>
-        row.assigneeId
-          ? `${row.assigneeId.firstName} ${row.assigneeId.lastName}`
-          : 'Unassigned',
+      label: 'Assigned To',
+      render: (row) => {
+        const people = [
+          row.assigneeId ? `${row.assigneeId.firstName} ${row.assigneeId.lastName}` : null,
+          ...(row.collaboratorIds ?? []).map((c) => `${c.firstName} ${c.lastName}`),
+        ].filter(Boolean) as string[];
+        if (people.length === 0) return 'Unassigned';
+        if (people.length === 1) return people[0];
+        return (
+          <Tooltip title={people.join(', ')}>
+            <Typography variant="body2" noWrap>
+              {people[0]} <Chip size="small" label={`+${people.length - 1}`} sx={{ height: 18, fontSize: 11, ml: 0.5 }} />
+            </Typography>
+          </Tooltip>
+        );
+      },
     },
     {
       id: 'priority',
@@ -259,8 +285,48 @@ export const TasksPage = () => {
             ))}
           </TextField>
         ) : (
-          <StatusChip status={row.status} />
+          <Tooltip title="Read-only: only the task assigner, project manager, or team leader can change status">
+            <span>
+              <StatusChip status={row.status} />
+            </span>
+          </Tooltip>
         ),
+    },
+    {
+      id: 'reason',
+      label: 'Reason',
+      render: (row) =>
+        row.lastStatusReason ? (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{
+              whiteSpace: 'normal',
+              overflowWrap: 'anywhere',
+              wordBreak: 'normal',
+              minWidth: 180,
+              maxWidth: 320,
+              lineHeight: 1.45,
+            }}
+          >
+            {row.lastStatusReason}
+          </Typography>
+        ) : (
+          <Typography variant="body2" color="text.disabled">
+            —
+          </Typography>
+        ),
+    },
+    {
+      id: 'chat',
+      label: 'Chat',
+      align: 'center',
+      render: (row) => (
+        <TaskChatButton
+          projectId={row.projectId?._id}
+          projectName={row.projectId?.name}
+        />
+      ),
     },
   ];
 
@@ -304,11 +370,13 @@ export const TasksPage = () => {
               variant="contained"
               startIcon={<AddIcon />}
               onClick={() => {
+                const selfEmp = employees.find((e) => e.email === user?.email);
                 reset({
                   title: '',
                   description: '',
                   projectId: projects[0]?._id ?? '',
-                  assigneeId: '',
+                  reporterId: selfEmp?._id ?? '',
+                  assigneeIds: [],
                   priority: 'medium',
                   status: 'todo',
                   dueDate: '',
@@ -323,6 +391,7 @@ export const TasksPage = () => {
       </Stack>
 
       <DataTableToolbar
+        layout="grid"
         search={search}
         onSearchChange={(val) => {
           setSearch(val);
@@ -365,13 +434,13 @@ export const TasksPage = () => {
         <TextField
           select
           size="small"
+          fullWidth
           label="Project"
           value={projectFilter}
           onChange={(e) => {
             setProjectFilter(e.target.value);
             setPage(0);
           }}
-          sx={{ minWidth: 175 }}
         >
           <MenuItem value="">All Projects</MenuItem>
           {projects.map((p) => (
@@ -383,13 +452,13 @@ export const TasksPage = () => {
         <TextField
           select
           size="small"
+          fullWidth
           label="Assignee"
           value={assigneeFilter}
           onChange={(e) => {
             setAssigneeFilter(e.target.value);
             setPage(0);
           }}
-          sx={{ minWidth: 165 }}
         >
           <MenuItem value="">All Assignees</MenuItem>
           {employees.map((emp) => (
@@ -402,13 +471,13 @@ export const TasksPage = () => {
           <TextField
             select
             size="small"
+            fullWidth
             label="Status"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
               setPage(0);
             }}
-            sx={{ minWidth: 145 }}
           >
             <MenuItem value="">All Statuses</MenuItem>
             {KANBAN_COLUMNS.map((c) => (
@@ -421,13 +490,13 @@ export const TasksPage = () => {
         <TextField
           select
           size="small"
+          fullWidth
           label="Priority"
           value={priorityFilter}
           onChange={(e) => {
             setPriorityFilter(e.target.value);
             setPage(0);
           }}
-          sx={{ minWidth: 140 }}
         >
           <MenuItem value="">All Priorities</MenuItem>
           <MenuItem value="low">Low</MenuItem>
@@ -435,27 +504,25 @@ export const TasksPage = () => {
           <MenuItem value="high">High</MenuItem>
           <MenuItem value="urgent">Urgent</MenuItem>
         </TextField>
-        <Box sx={{ width: 155 }}>
-          <AppDatePicker
-            label="Due From"
-            value={dueDateFrom}
-            onChange={(val) => {
-              setDueDateFrom(val);
-              setPage(0);
-            }}
-          />
-        </Box>
-        <Box sx={{ width: 155 }}>
-          <AppDatePicker
-            label="Due To"
-            minDate={dueDateFrom || undefined}
-            value={dueDateTo}
-            onChange={(val) => {
-              setDueDateTo(val);
-              setPage(0);
-            }}
-          />
-        </Box>
+        <AppDatePicker
+          label="Due From"
+          size="small"
+          value={dueDateFrom}
+          onChange={(val) => {
+            setDueDateFrom(val);
+            setPage(0);
+          }}
+        />
+        <AppDatePicker
+          label="Due To"
+          size="small"
+          minDate={dueDateFrom || undefined}
+          value={dueDateTo}
+          onChange={(val) => {
+            setDueDateTo(val);
+            setPage(0);
+          }}
+        />
       </DataTableToolbar>
 
       <Paper variant="outlined" sx={{ borderRadius: 2.5 }}>
@@ -542,17 +609,29 @@ export const TasksPage = () => {
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <Controller
-                  name="assigneeId"
+                  name="reporterId"
                   control={control}
                   render={({ field }) => (
                     <TextField
                       select
-                      label="Assignee"
+                      label="Assigned By"
                       fullWidth
                       value={field.value ?? ''}
-                      onChange={field.onChange}
+                      onChange={(e) => {
+                        const nextReporter = e.target.value;
+                        field.onChange(nextReporter);
+                        if (nextReporter) {
+                          const currentAssignees = getValues('assigneeIds') ?? [];
+                          if (currentAssignees.includes(nextReporter)) {
+                            setValue(
+                              'assigneeIds',
+                              currentAssignees.filter((id) => id !== nextReporter)
+                            );
+                          }
+                        }
+                      }}
                     >
-                      <MenuItem value="">Unassigned</MenuItem>
+                      <MenuItem value="">Current User</MenuItem>
                       {employees.map((e) => (
                         <MenuItem key={e._id} value={e._id}>
                           {e.firstName} {e.lastName}
@@ -580,6 +659,63 @@ export const TasksPage = () => {
                   )}
                 />
               </Stack>
+              <Controller
+                name="assigneeIds"
+                control={control}
+                render={({ field }) => (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
+                      Assigned To (select one or multiple employees)
+                    </Typography>
+                    <Select
+                      multiple
+                      fullWidth
+                      size="small"
+                      displayEmpty
+                      value={field.value ?? []}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        field.onChange(typeof val === 'string' ? val.split(',') : val);
+                      }}
+                      renderValue={(selected) => {
+                        if (!selected || selected.length === 0) {
+                          return (
+                            <Typography variant="body2" color="text.secondary">
+                              Unassigned
+                            </Typography>
+                          );
+                        }
+                        return (
+                          <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                            {selected.map((empId) => {
+                              const emp = employees.find((x) => x._id === empId);
+                              return (
+                                <Chip
+                                  key={empId}
+                                  size="small"
+                                  label={emp ? `${emp.firstName} ${emp.lastName}` : empId}
+                                />
+                              );
+                            })}
+                          </Stack>
+                        );
+                      }}
+                    >
+                      {employees
+                        .filter((e) => e._id !== watch('reporterId'))
+                        .map((e) => (
+                        <MenuItem key={e._id} value={e._id}>
+                          <Checkbox size="small" checked={(field.value ?? []).includes(e._id)} />
+                          <ListItemText
+                            primary={`${e.firstName} ${e.lastName}`}
+                            secondary={e.designation || e.employeeCode}
+                          />
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </Box>
+                )}
+              />
               <Controller
                 name="dueDate"
                 control={control}

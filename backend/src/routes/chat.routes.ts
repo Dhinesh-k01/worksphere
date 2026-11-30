@@ -5,10 +5,12 @@ import {
   getProjectConversation,
   getTaskConversation,
   getUnreadChatCount,
+  leaveConversation,
   listConversations,
   listMessages,
   markConversationRead,
   reactToMessage,
+  readdChatMember,
   removeMessageReaction,
   sendMessage,
 } from '../controllers/chat.controller.js';
@@ -22,6 +24,7 @@ import {
   messageIdParamSchema,
   projectIdParamSchema,
   reactToMessageSchema,
+  readdChatMemberSchema,
   sendMessageSchema,
   taskIdParamSchema,
 } from '../validators/chat.validator.js';
@@ -51,6 +54,18 @@ router.get(
   anyChat,
   validateRequest({ params: conversationIdParamSchema }),
   getConversationMembers
+);
+router.post(
+  '/conversations/:conversationId/leave',
+  requirePermissions(PERMISSIONS.CHAT_PROJECT),
+  validateRequest({ params: conversationIdParamSchema }),
+  leaveConversation
+);
+router.post(
+  '/conversations/:conversationId/members/readd',
+  requirePermissions(PERMISSIONS.CHAT_PROJECT),
+  validateRequest({ params: conversationIdParamSchema, body: readdChatMemberSchema }),
+  readdChatMember
 );
 router.get(
   '/conversations/:conversationId/messages',

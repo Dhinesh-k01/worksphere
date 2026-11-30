@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { MENU_CATEGORIES, MENU_ITEMS } from '../config/menuRegistry.js';
 import { metaService } from '../services/meta.service.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -36,4 +37,16 @@ export const getPermissions = asyncHandler(async (req: Request, res: Response) =
   res
     .status(200)
     .json(ApiResponse.paginated(result, 'Permissions fetched successfully'));
+});
+
+export const getMenuRegistry = asyncHandler(async (_req: Request, res: Response) => {
+  res.status(200).json(
+    ApiResponse.success(
+      {
+        categories: [...MENU_CATEGORIES].sort((a, b) => a.order - b.order),
+        items: MENU_ITEMS.filter((i) => i.active).sort((a, b) => a.order - b.order),
+      },
+      'Menu registry fetched'
+    )
+  );
 });

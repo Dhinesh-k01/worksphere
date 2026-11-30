@@ -1,14 +1,25 @@
 import { Document, Schema, model } from 'mongoose';
 
 export type LeaveUnit = 'days' | 'hours';
+export type LeaveAccrualMethod = 'annual' | 'monthly' | 'quarterly' | 'manual';
 
 export interface ILeaveType extends Document {
   name: string;
   code: string;
   description?: string;
   defaultDaysPerYear: number;
+  monthlyAllocation: number;
+  accrualMethod: LeaveAccrualMethod;
+  maxAccumulation: number;
+  carryForwardEnabled: boolean;
   isPaid: boolean;
   carryForwardLimit: number;
+  minDuration: number;
+  maxConsecutiveDays: number;
+  halfDayAllowed: boolean;
+  applicableCategories: string[];
+  effectiveStartDate?: Date;
+  effectiveEndDate?: Date;
   /** Unit in which allocations and balances are tracked for this leave type. */
   unit: LeaveUnit;
   /** When true, approvals may take the balance below zero. */
@@ -43,6 +54,25 @@ const leaveTypeSchema = new Schema<ILeaveType>(
       required: true,
       min: 0,
     },
+    monthlyAllocation: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    accrualMethod: {
+      type: String,
+      enum: ['annual', 'monthly', 'quarterly', 'manual'],
+      default: 'annual',
+    },
+    maxAccumulation: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    carryForwardEnabled: {
+      type: Boolean,
+      default: false,
+    },
     isPaid: {
       type: Boolean,
       default: true,
@@ -51,6 +81,30 @@ const leaveTypeSchema = new Schema<ILeaveType>(
       type: Number,
       default: 0,
       min: 0,
+    },
+    minDuration: {
+      type: Number,
+      default: 0.5,
+      min: 0,
+    },
+    maxConsecutiveDays: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    halfDayAllowed: {
+      type: Boolean,
+      default: true,
+    },
+    applicableCategories: {
+      type: [String],
+      default: ['all'],
+    },
+    effectiveStartDate: {
+      type: Date,
+    },
+    effectiveEndDate: {
+      type: Date,
     },
     unit: {
       type: String,

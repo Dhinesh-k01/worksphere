@@ -79,3 +79,20 @@ export const getConversationMembers = asyncHandler(async (req: Request, res: Res
   );
   res.status(200).json(ApiResponse.success(result, 'Conversation members fetched'));
 });
+
+export const leaveConversation = asyncHandler(async (req: Request, res: Response) => {
+  const result = await chatService.leaveConversation(
+    req.user!,
+    req.params.conversationId as string
+  );
+  res.status(200).json(ApiResponse.success(result, 'You have left the group conversation'));
+});
+
+export const readdChatMember = asyncHandler(async (req: Request, res: Response) => {
+  const result = await chatService.readdMember(
+    req.user!,
+    req.params.conversationId as string,
+    req.body.userId
+  );
+  res.status(200).json(ApiResponse.success(result, 'Member added back to the group conversation'));
+});

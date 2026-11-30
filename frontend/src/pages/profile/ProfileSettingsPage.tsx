@@ -158,9 +158,8 @@ export const ProfileSettingsPage = () => {
                   helperText={profileForm.formState.errors.firstName?.message}
                 />
                 <TextField
-                  label="Last Name"
+                  label="Last Name (Optional)"
                   fullWidth
-                  required
                   {...profileForm.register('lastName')}
                   error={Boolean(profileForm.formState.errors.lastName)}
                   helperText={profileForm.formState.errors.lastName?.message}

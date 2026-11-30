@@ -38,6 +38,7 @@ export interface TaskItem {
   estimatedHours?: number;
   actualHours?: number;
   tags: string[];
+  lastStatusReason?: string | null;
   createdAt: string;
 }
 
@@ -105,6 +106,9 @@ export interface TaskPayload {
   description?: string;
   projectId: string;
   assigneeId?: string | null;
+  assignedBy?: string | null;
+  reporterId?: string;
+  collaboratorIds?: string[];
   priority: TaskPriority;
   status: TaskStatus;
   dueDate?: string | null;

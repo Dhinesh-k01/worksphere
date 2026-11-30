@@ -14,6 +14,10 @@ export const reactToMessageSchema = z.object({
   emoji: z.enum(SUPPORTED_REACTION_EMOJIS),
 });
 
+export const readdChatMemberSchema = z.object({
+  userId: objectIdSchema,
+});
+
 export const listMessagesQuerySchema = z.object({
   before: objectIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),

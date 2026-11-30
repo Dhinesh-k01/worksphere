@@ -5,6 +5,7 @@ import { Attendance, EodReport } from '../models/index.js';
 import { getOrgTimeParts, parseHHmm, shiftDateKey } from '../utils/orgTime.js';
 import { attendanceReminderService } from './attendanceReminder.service.js';
 import { eodService, MAX_EOD_ATTEMPTS } from './eod.service.js';
+import { leaveAccrualService } from './leaveAccrual.service.js';
 import { AttendanceSettings, settingsService } from './settings.service.js';
 
 /**
@@ -26,10 +27,29 @@ export class SchedulerService {
       const reminders = await attendanceReminderService.runCheckoutReminders(now, settings);
       const autoEod = await this.runEodAutoGeneration(now, settings);
       const recovered = await this.recoverEodReports(now);
-      return { reminders, autoEod, recovered };
+      const accrual = await this.runMonthlyAccrualIfDue(now);
+      return { reminders, autoEod, recovered, accrual };
     } finally {
       this.running = false;
     }
+  }
+
+  private lastAccrualDateKey = '';
+
+  async runMonthlyAccrualIfDue(now: Date) {
+    const parts = getOrgTimeParts(now);
+    if (this.lastAccrualDateKey === parts.dateKey) return { skipped: 'already_checked_today' };
+    const leaveYearSettings = await settingsService.getLeaveYearSettings();
+    const dayOfMonth = Number(parts.dateKey.slice(8, 10));
+    if (dayOfMonth < leaveYearSettings.accrualDayOfMonth) {
+      this.lastAccrualDateKey = parts.dateKey;
+      return { skipped: 'before_accrual_day' };
+    }
+    const year = Number(parts.dateKey.slice(0, 4));
+    const month = Number(parts.dateKey.slice(5, 7));
+    const res = await leaveAccrualService.runAccrual({ year, month });
+    this.lastAccrualDateKey = parts.dateKey;
+    return res;
   }
 
   async runEodAutoGeneration(now: Date, settings: AttendanceSettings) {

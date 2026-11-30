@@ -17,7 +17,6 @@ export const employeeFormSchema = z
     lastName: z
       .string()
       .trim()
-      .min(1, 'Last name is required')
       .max(50, 'Last name must be at most 50 characters'),
     email: z.string().trim().email('Please enter a valid work email address'),
     countryCode: z.string().trim().min(2, 'Select a country code'),
@@ -124,7 +123,8 @@ export const taskFormSchema = z.object({
     .max(160),
   description: z.string().trim().max(2000).optional(),
   projectId: z.string().min(1, 'Please select a project'),
-  assigneeId: z.string().optional(),
+  reporterId: z.string().optional(),
+  assigneeIds: z.array(z.string()).optional(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']),
   status: z.enum(['todo', 'in_progress', 'in_review', 'completed']),
   dueDate: z.string().optional(),
@@ -160,7 +160,7 @@ export const leaveRequestFormSchema = z
 
 export const profileFormSchema = z.object({
   firstName: z.string().trim().min(2, 'First name must be at least 2 characters').max(50),
-  lastName: z.string().trim().min(1, 'Last name is required').max(50),
+  lastName: z.string().trim().max(50),
 });
 
 export const changePasswordFormSchema = z

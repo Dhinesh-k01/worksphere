@@ -14,14 +14,14 @@ export const useCanMoveTask = () => {
   const { user } = useAuth();
   const { hasPermission } = usePermission();
   return useCallback(
-    (task: Pick<TaskItem, 'assigneeId' | 'reporterId' | 'projectId'>) => {
+    (task: Pick<TaskItem, 'assigneeId' | 'reporterId' | 'assignedBy' | 'projectId'>) => {
       if (!hasPermission('task.status.update')) return false;
       if (hasPermission('task.status.manage')) return true;
       const me = user?.employeeId;
       if (!me) return false;
       return (
-        task.assigneeId?._id === me ||
         task.reporterId?._id === me ||
+        task.assignedBy?._id === me ||
         task.projectId?.managerId === me ||
         task.projectId?.teamLeaderId === me
       );

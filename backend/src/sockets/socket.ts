@@ -187,6 +187,13 @@ export const emitToConversation = (
   io?.to(`conversation:${conversationId}`).emit(event, payload);
 };
 
+export const removeUserFromConversationRoom = (
+  userId: string,
+  conversationId: string
+): void => {
+  io?.in(`user:${userId}`).socketsLeave(`conversation:${conversationId}`);
+};
+
 export const closeSocketServer = async (): Promise<void> => {
   if (!io) return;
   await new Promise<void>((resolve) => {

@@ -15,6 +15,7 @@ import { escapeRegex } from '../utils/regex.js';
 import { accessService, toIdString } from './access.service.js';
 import { RequestMeta } from './auth.service.js';
 import { cacheService } from './cache.service.js';
+import { projectProgressService } from './projectProgress.service.js';
 import { taskStatusService } from './taskStatus.service.js';
 
 const formatDueDate = (date?: Date | null) =>
@@ -281,6 +282,9 @@ export class TaskService {
       );
     }
 
+    await projectProgressService.recalculate(input.projectId, {
+      actorUserId: actor.userId,
+    });
     await cacheService.invalidatePattern('ws:dashboard:*');
     const populated = await taskRepository.findByIdWithRelations(String(created._id));
     if (populated) emitToProject(input.projectId, 'task:created', populated);
@@ -311,6 +315,7 @@ export class TaskService {
       'priority',
       'dueDate',
       'assigneeId',
+      'assignedBy',
       'taskManagerId',
       'collaboratorIds',
       'estimatedHours',
@@ -357,7 +362,7 @@ export class TaskService {
       input.assigneeId !== undefined &&
       (input.assigneeId ? String(input.assigneeId) : undefined) !== previousAssignee;
 
-    if (hasAssigneeChange && input.assigneeId && actorEmployeeId) {
+    if (hasAssigneeChange && input.assigneeId && !input.assignedBy && actorEmployeeId) {
       updatePayload.assignedBy = actorEmployeeId;
     }
 

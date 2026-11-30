@@ -12,7 +12,8 @@ import { Document, Schema, Types, model } from 'mongoose';
  */
 
 export type ConversationType = 'project' | 'task';
-export type MessageType = 'text' | 'image' | 'file';
+export type MessageType = 'text' | 'image' | 'file' | 'system';
+export type ConversationMembershipStatus = 'active' | 'left' | 'removed';
 
 export const SUPPORTED_REACTION_EMOJIS = [
   '👍',
@@ -58,7 +59,7 @@ const conversationSchema = new Schema<IConversation>(
       senderUserId: { type: Schema.Types.ObjectId, ref: 'User' },
       senderName: { type: String },
       preview: { type: String, maxlength: 160 },
-      messageType: { type: String, enum: ['text', 'image', 'file'] },
+      messageType: { type: String, enum: ['text', 'image', 'file', 'system'] },
       createdAt: { type: Date },
     },
     lastMessageAt: { type: Date },
@@ -82,6 +83,11 @@ export const Conversation = model<IConversation>('Conversation', conversationSch
 export interface IConversationMember extends Document {
   conversationId: Types.ObjectId;
   userId: Types.ObjectId;
+  membershipStatus: ConversationMembershipStatus;
+  joinedAt: Date;
+  leftAt?: Date;
+  addedBy?: Types.ObjectId;
+  removedBy?: Types.ObjectId;
   lastReadAt?: Date;
   lastReadMessageId?: Types.ObjectId;
   createdAt: Date;
@@ -92,6 +98,15 @@ const conversationMemberSchema = new Schema<IConversationMember>(
   {
     conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    membershipStatus: {
+      type: String,
+      enum: ['active', 'left', 'removed'],
+      default: 'active',
+    },
+    joinedAt: { type: Date, default: Date.now },
+    leftAt: { type: Date },
+    addedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    removedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     lastReadAt: { type: Date },
     lastReadMessageId: { type: Schema.Types.ObjectId, ref: 'Message' },
   },
@@ -99,7 +114,8 @@ const conversationMemberSchema = new Schema<IConversationMember>(
 );
 
 conversationMemberSchema.index({ conversationId: 1, userId: 1 }, { unique: true });
-conversationMemberSchema.index({ userId: 1 });
+conversationMemberSchema.index({ conversationId: 1, membershipStatus: 1 });
+conversationMemberSchema.index({ userId: 1, membershipStatus: 1 });
 
 export const ConversationMember = model<IConversationMember>(
   'ConversationMember',
@@ -114,12 +130,19 @@ export interface IMessageAttachment {
   sizeBytes: number;
 }
 
+export interface IMessageSystemEvent {
+  type: 'member_left' | 'member_added' | 'member_removed' | 'member_joined';
+  targetUserId?: Types.ObjectId;
+  actorUserId?: Types.ObjectId;
+}
+
 export interface IMessage extends Document {
   conversationId: Types.ObjectId;
   senderId: Types.ObjectId; // User id, always derived from the authenticated user
   messageType: MessageType;
   content: string;
   attachmentMetadata?: IMessageAttachment;
+  systemEvent?: IMessageSystemEvent;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -139,9 +162,17 @@ const messageSchema = new Schema<IMessage>(
   {
     conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation', required: true },
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    messageType: { type: String, enum: ['text', 'image', 'file'], default: 'text' },
+    messageType: { type: String, enum: ['text', 'image', 'file', 'system'], default: 'text' },
     content: { type: String, trim: true, maxlength: 4000, default: '' },
     attachmentMetadata: { type: messageAttachmentSchema, default: undefined },
+    systemEvent: {
+      type: {
+        type: String,
+        enum: ['member_left', 'member_added', 'member_removed', 'member_joined'],
+      },
+      targetUserId: { type: Schema.Types.ObjectId, ref: 'User' },
+      actorUserId: { type: Schema.Types.ObjectId, ref: 'User' },
+    },
   },
   { timestamps: true, collection: 'messages' }
 );

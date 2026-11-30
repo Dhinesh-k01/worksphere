@@ -4,6 +4,7 @@ import {
   Avatar,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -16,6 +17,7 @@ import {
   ListItemText,
   MenuItem,
   Paper,
+  Select,
   Stack,
   Tab,
   Tabs,
@@ -25,7 +27,6 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
-import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import { AxiosError } from 'axios';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChatPanel } from '../../components/chat/ChatPanel';
@@ -85,20 +86,18 @@ export const TaskDetailsPage = () => {
     description: string;
     priority: TaskPriority;
     dueDate: string;
-    assigneeId: string;
+    assignedById: string;
+    assigneeIds: string[];
     reassignmentReason: string;
   }>({
     title: '',
     description: '',
     priority: 'medium',
     dueDate: '',
-    assigneeId: '',
+    assignedById: '',
+    assigneeIds: [],
     reassignmentReason: '',
   });
-  const [collabOpen, setCollabOpen] = useState(false);
-  const [collabEmployeeId, setCollabEmployeeId] = useState('');
-  const [collabReason, setCollabReason] = useState('');
-  const [savingCollab, setSavingCollab] = useState(false);
 
   const canReadHistory = hasPermission('task.history.read');
   const canChat = hasPermission('chat.task');
@@ -194,12 +193,22 @@ export const TaskDetailsPage = () => {
 
   const openEditDialog = () => {
     if (!task) return;
+    const assignedById = task.assignedBy?._id ?? task.reporterId?._id ?? '';
+    const allAssigned = Array.from(
+      new Set(
+        [
+          task.assigneeId?._id,
+          ...(task.collaboratorIds ?? []).map((c) => c._id),
+        ].filter((v): v is string => Boolean(v) && v !== assignedById)
+      )
+    );
     setEditForm({
       title: task.title,
       description: task.description ?? '',
       priority: task.priority,
       dueDate: task.dueDate ? task.dueDate.slice(0, 10) : '',
-      assigneeId: task.assigneeId?._id ?? '',
+      assignedById,
+      assigneeIds: allAssigned,
       reassignmentReason: '',
     });
     void loadEmployees();
@@ -210,12 +219,15 @@ export const TaskDetailsPage = () => {
     if (!task || !editForm.title.trim()) return;
     setSavingEdit(true);
     try {
+      const [primaryAssignee, ...extraAssignees] = editForm.assigneeIds;
       await taskService.update(id, {
         title: editForm.title.trim(),
         description: editForm.description.trim(),
         priority: editForm.priority,
         dueDate: editForm.dueDate || null,
-        assigneeId: editForm.assigneeId || null,
+        assignedBy: editForm.assignedById || null,
+        assigneeId: primaryAssignee || null,
+        collaboratorIds: extraAssignees,
         reassignmentReason: editForm.reassignmentReason.trim() || undefined,
       });
       setEditOpen(false);
@@ -225,33 +237,6 @@ export const TaskDetailsPage = () => {
       showError(errMsg(err, 'Failed to update task'));
     } finally {
       setSavingEdit(false);
-    }
-  };
-
-  const handleAddCollaborator = async () => {
-    if (!collabEmployeeId) return;
-    setSavingCollab(true);
-    try {
-      await taskService.addCollaborator(id, collabEmployeeId, collabReason.trim() || undefined);
-      setCollabOpen(false);
-      setCollabEmployeeId('');
-      setCollabReason('');
-      await loadTask();
-      showSuccess('Collaborator added');
-    } catch (err) {
-      showError(errMsg(err, 'Failed to add collaborator'));
-    } finally {
-      setSavingCollab(false);
-    }
-  };
-
-  const handleRemoveCollaborator = async (employeeId: string) => {
-    try {
-      await taskService.removeCollaborator(id, employeeId);
-      await loadTask();
-      showSuccess('Collaborator removed');
-    } catch (err) {
-      showError(errMsg(err, 'Failed to remove collaborator'));
     }
   };
 
@@ -323,13 +308,14 @@ export const TaskDetailsPage = () => {
               {isTaskOverdue(task) && <StatusChip status="overdue" />}
             </Stack>
           </Box>
-          <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={1.5} alignItems="flex-start" flexWrap="wrap" useFlexGap>
             {task.canEdit && (
               <Button
                 variant="outlined"
                 size="small"
                 startIcon={<EditOutlinedIcon />}
                 onClick={openEditDialog}
+                sx={{ height: 40, px: 2 }}
               >
                 Edit Task
               </Button>
@@ -361,7 +347,17 @@ export const TaskDetailsPage = () => {
         )}
         <Divider sx={{ my: 2 }} />
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>
-          <Meta label="Assignee" value={task.assigneeId ? `${task.assigneeId.firstName} ${task.assigneeId.lastName}` : 'Unassigned'} />
+          <Meta
+            label="Assigned To"
+            value={
+              [
+                task.assigneeId ? `${task.assigneeId.firstName} ${task.assigneeId.lastName}` : null,
+                ...(task.collaboratorIds ?? []).map((c) => `${c.firstName} ${c.lastName}`),
+              ]
+                .filter(Boolean)
+                .join(', ') || 'Unassigned'
+            }
+          />
           <Meta
             label="Assigned By"
             value={
@@ -397,48 +393,6 @@ export const TaskDetailsPage = () => {
               <Typography variant="body2" color={task.description ? 'text.primary' : 'text.secondary'} sx={{ whiteSpace: 'pre-wrap' }}>
                 {task.description || 'No description provided.'}
               </Typography>
-            </Box>
-            <Divider />
-            <Box>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                <Typography variant="subtitle2">
-                  Collaborators ({task.collaboratorIds?.length ?? 0})
-                </Typography>
-                {task.canEdit && (
-                  <Button
-                    size="small"
-                    startIcon={<PersonAddOutlinedIcon />}
-                    onClick={() => {
-                      void loadEmployees();
-                      setCollabOpen(true);
-                    }}
-                  >
-                    Add Collaborator
-                  </Button>
-                )}
-              </Stack>
-              {(task.collaboratorIds ?? []).length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                  No additional collaborators assigned.
-                </Typography>
-              ) : (
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                  {(task.collaboratorIds ?? []).map((c) => (
-                    <Chip
-                      key={c._id}
-                      avatar={
-                        <Avatar src={c.profilePhotoUrl}>
-                          {c.firstName?.[0]}
-                          {c.lastName?.[0]}
-                        </Avatar>
-                      }
-                      label={`${c.firstName} ${c.lastName}${c.designation ? ` · ${c.designation}` : ''}`}
-                      onDelete={task.canEdit ? () => void handleRemoveCollaborator(c._id) : undefined}
-                      variant="outlined"
-                    />
-                  ))}
-                </Stack>
-              )}
             </Box>
             <Divider />
             <Box>
@@ -569,20 +523,81 @@ export const TaskDetailsPage = () => {
             </Stack>
             <TextField
               select
-              label="Assignee"
+              label="Assigned By"
               size="small"
               fullWidth
-              value={editForm.assigneeId}
-              onChange={(e) => setEditForm((p) => ({ ...p, assigneeId: e.target.value }))}
+              value={editForm.assignedById}
+              onChange={(e) => {
+                const nextAssignedBy = e.target.value;
+                setEditForm((p) => ({
+                  ...p,
+                  assignedById: nextAssignedBy,
+                  assigneeIds: p.assigneeIds.filter((eid) => eid !== nextAssignedBy),
+                }));
+              }}
             >
-              <MenuItem value="">Unassigned</MenuItem>
+              <MenuItem value="">Select Assigner</MenuItem>
               {employees.map((emp) => (
                 <MenuItem key={emp._id} value={emp._id}>
                   {emp.firstName} {emp.lastName} ({emp.employeeCode})
                 </MenuItem>
               ))}
             </TextField>
-            {editForm.assigneeId !== (task.assigneeId?._id ?? '') && (
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
+                Assigned To (select one or multiple employees)
+              </Typography>
+              <Select
+                multiple
+                fullWidth
+                size="small"
+                displayEmpty
+                value={editForm.assigneeIds}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setEditForm((p) => ({
+                    ...p,
+                    assigneeIds: typeof val === 'string' ? val.split(',') : val,
+                  }));
+                }}
+                renderValue={(selected) => {
+                  if (!selected || selected.length === 0) {
+                    return (
+                      <Typography variant="body2" color="text.secondary">
+                        Unassigned
+                      </Typography>
+                    );
+                  }
+                  return (
+                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                      {selected.map((empId) => {
+                        const emp = employees.find((x) => x._id === empId);
+                        return (
+                          <Chip
+                            key={empId}
+                            size="small"
+                            label={emp ? `${emp.firstName} ${emp.lastName}` : empId}
+                          />
+                        );
+                      })}
+                    </Stack>
+                  );
+                }}
+              >
+                {employees
+                  .filter((emp) => emp._id !== editForm.assignedById)
+                  .map((emp) => (
+                    <MenuItem key={emp._id} value={emp._id}>
+                      <Checkbox size="small" checked={editForm.assigneeIds.includes(emp._id)} />
+                      <ListItemText
+                        primary={`${emp.firstName} ${emp.lastName} (${emp.employeeCode})`}
+                        secondary={emp.designation}
+                      />
+                    </MenuItem>
+                  ))}
+              </Select>
+            </Box>
+            {(editForm.assigneeIds[0] ?? '') !== (task.assigneeId?._id ?? '') && (
               <TextField
                 label="Reason for Reassignment (optional)"
                 size="small"
@@ -602,52 +617,6 @@ export const TaskDetailsPage = () => {
             onClick={handleSaveEdit}
           >
             Save Changes
-          </LoadingButton>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={collabOpen} onClose={() => setCollabOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Add Task Collaborator</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField
-              select
-              label="Employee"
-              size="small"
-              fullWidth
-              value={collabEmployeeId}
-              onChange={(e) => setCollabEmployeeId(e.target.value)}
-            >
-              {employees
-                .filter(
-                  (emp) =>
-                    emp._id !== task.assigneeId?._id &&
-                    !(task.collaboratorIds ?? []).some((c) => c._id === emp._id)
-                )
-                .map((emp) => (
-                  <MenuItem key={emp._id} value={emp._id}>
-                    {emp.firstName} {emp.lastName} ({emp.employeeCode})
-                  </MenuItem>
-                ))}
-            </TextField>
-            <TextField
-              label="Reason (optional)"
-              size="small"
-              fullWidth
-              value={collabReason}
-              onChange={(e) => setCollabReason(e.target.value)}
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCollabOpen(false)}>Cancel</Button>
-          <LoadingButton
-            variant="contained"
-            loading={savingCollab}
-            disabled={!collabEmployeeId}
-            onClick={handleAddCollaborator}
-          >
-            Add
           </LoadingButton>
         </DialogActions>
       </Dialog>

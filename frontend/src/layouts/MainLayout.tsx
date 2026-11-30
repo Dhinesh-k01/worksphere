@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AppBar,
   Avatar,
@@ -6,6 +6,7 @@ import {
   Box,
   Button,
   Chip,
+  Collapse,
   Divider,
   Drawer,
   IconButton,
@@ -23,26 +24,23 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import MenuIcon from '@mui/icons-material/Menu';
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
-import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
-import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
-import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
-import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
-import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
-import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
-import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
-import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
-import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
-import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
-import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined';
 import CircularProgress from '@mui/material/CircularProgress';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { CheckoutReminderDialog } from '../components/attendance/CheckoutReminderDialog';
 import { AppBreadcrumbs } from '../components/common/AppBreadcrumbs';
 import { useToast } from '../components/common/ToastProvider';
+import {
+  getCategorizedMenus,
+  getMenuIcon,
+  isMenuRouteActive,
+  MENU_CATEGORIES,
+} from '../config/menuRegistry';
 import { useAuth } from '../context/AuthContext';
 import { usePermission } from '../hooks/usePermission';
 import {
@@ -65,31 +63,20 @@ import {
 import { setMobileDrawerOpen, toggleMobileDrawer } from '../store/slices/uiSlice';
 import { initNotificationSound, playNotificationSound } from '../utils/notificationSound';
 
-const DRAWER_WIDTH = 256;
+const DRAWER_WIDTH = 264;
+const SIDEBAR_EXPANDED_KEY = 'ws_sidebar_expanded';
 
-interface NavItem {
-  label: string;
-  path: string;
-  icon: ReactNode;
-  menuKey: string;
-  permission?: string;
-  anyPermissions?: string[];
-  ready: boolean;
-}
-
-const navItems: NavItem[] = [
-  { label: 'Dashboard', path: '/', icon: <DashboardOutlinedIcon fontSize="small" />, menuKey: 'dashboard', ready: true },
-  { label: 'Employees', path: '/employees', icon: <PeopleOutlineIcon fontSize="small" />, menuKey: 'employees', permission: 'employee.read', ready: true },
-  { label: 'Departments', path: '/departments', icon: <ApartmentOutlinedIcon fontSize="small" />, menuKey: 'departments', permission: 'department.read', ready: true },
-  { label: 'Projects', path: '/projects', icon: <FolderOutlinedIcon fontSize="small" />, menuKey: 'projects', permission: 'project.read', ready: true },
-  { label: 'Tasks', path: '/tasks', icon: <TaskAltOutlinedIcon fontSize="small" />, menuKey: 'tasks', permission: 'task.read', ready: true },
-  { label: 'Attendance & Leave', path: '/attendance', icon: <EventAvailableOutlinedIcon fontSize="small" />, menuKey: 'attendance', permission: 'attendance.read', ready: true },
-  { label: 'Team Chat', path: '/chat', icon: <ForumOutlinedIcon fontSize="small" />, menuKey: 'chat', anyPermissions: ['chat.project', 'chat.task'], ready: true },
-  { label: 'EOD Reports', path: '/eod-reports', icon: <SummarizeOutlinedIcon fontSize="small" />, menuKey: 'eod', anyPermissions: ['eod.read', 'eod.read.team', 'eod.read.all'], ready: true },
-  { label: 'Analytics', path: '/analytics', icon: <AssessmentOutlinedIcon fontSize="small" />, menuKey: 'analytics', permission: 'reports.read', ready: true },
-  { label: 'Roles & Permissions', path: '/roles', icon: <AdminPanelSettingsOutlinedIcon fontSize="small" />, menuKey: 'roles', permission: 'roles.manage', ready: true },
-  { label: 'Audit Logs', path: '/audit-logs', icon: <HistoryOutlinedIcon fontSize="small" />, menuKey: 'audit', permission: 'audit.read', ready: true },
-];
+const loadInitialExpanded = (): Record<string, boolean> => {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_EXPANDED_KEY);
+    if (raw) return JSON.parse(raw) as Record<string, boolean>;
+  } catch {
+    // ignore
+  }
+  const defaults: Record<string, boolean> = {};
+  for (const cat of MENU_CATEGORIES) defaults[cat.id] = true;
+  return defaults;
+};
 
 export const MainLayout = () => {
   const theme = useTheme();
@@ -240,7 +227,6 @@ export const MainLayout = () => {
       checkInAt?: string;
     }) => {
       dispatch(showCheckoutReminder(payload));
-      playNotificationSound({ enabled: soundEnabled, key: `checkout-${payload.dateKey}` });
     };
 
     const handleAttendanceUpdated = (record: { checkOutAt?: string }) => {
@@ -288,11 +274,51 @@ export const MainLayout = () => {
     await loadNotifications();
   };
 
-  const visibleNavItems = navItems.filter((item) => {
-    if (item.permission && !hasPermission(item.permission)) return false;
-    if (item.anyPermissions && !hasAnyPermission(item.anyPermissions)) return false;
-    return hasMenuKey(item.menuKey);
-  });
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(loadInitialExpanded);
+
+  const visibleCategories = useMemo(() => {
+    const groups = getCategorizedMenus();
+    return groups
+      .map(({ category, items }) => ({
+        category,
+        items: items.filter((item) => {
+          if (item.permission && !hasPermission(item.permission)) return false;
+          if (item.anyPermissions && !hasAnyPermission(item.anyPermissions)) return false;
+          return hasMenuKey(item.id);
+        }),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [hasPermission, hasAnyPermission, hasMenuKey]);
+
+  // Automatically expand the parent category of the active route.
+  useEffect(() => {
+    for (const { category, items } of visibleCategories) {
+      if (items.some((item) => isMenuRouteActive(item, location.pathname))) {
+        setExpandedGroups((prev) => {
+          if (prev[category.id]) return prev;
+          const next = { ...prev, [category.id]: true };
+          try {
+            localStorage.setItem(SIDEBAR_EXPANDED_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+    }
+  }, [location.pathname, visibleCategories]);
+
+  const toggleGroup = (groupId: string) => {
+    setExpandedGroups((prev) => {
+      const next = { ...prev, [groupId]: !(prev[groupId] ?? true) };
+      try {
+        localStorage.setItem(SIDEBAR_EXPANDED_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const handleLogout = async () => {
     setProfileAnchor(null);
@@ -337,44 +363,84 @@ export const MainLayout = () => {
         </Box>
       </Toolbar>
       <Divider />
-      <List sx={{ px: 1.5, py: 2, flex: 1 }}>
-        {visibleNavItems.map((item) => {
-          const isActive = location.pathname === item.path;
+      <List sx={{ px: 1.25, py: 1.5, flex: 1, overflowY: 'auto' }}>
+        {visibleCategories.map(({ category, items }) => {
+          const isOpen = expandedGroups[category.id] ?? true;
+          const hasActiveChild = items.some((item) => isMenuRouteActive(item, location.pathname));
           return (
-            <ListItem key={item.path} disablePadding sx={{ mb: 0.5 }}>
+            <Box key={category.id} sx={{ mb: 1 }}>
               <ListItemButton
-                disabled={!item.ready}
-                selected={isActive}
-                onClick={() => {
-                  navigate(item.path);
-                  if (isMobile) dispatch(setMobileDrawerOpen(false));
-                }}
+                onClick={() => toggleGroup(category.id)}
                 sx={{
                   borderRadius: 1.5,
-                  '&.Mui-selected': {
-                    bgcolor: 'rgba(30, 64, 175, 0.08)',
-                    color: 'primary.main',
-                    '& .MuiListItemIcon-root': {
-                      color: 'primary.main',
-                    },
-                  },
+                  py: 0.65,
+                  px: 1.25,
+                  mb: 0.25,
+                  color: hasActiveChild ? 'primary.main' : 'text.secondary',
                 }}
               >
-                <ListItemIcon sx={{ minWidth: 36 }}>
-                  {item.path === '/chat' ? (
-                    <Badge color="primary" badgeContent={chatUnread} max={99}>
-                      {item.icon}
-                    </Badge>
-                  ) : (
-                    item.icon
-                  )}
+                <ListItemIcon sx={{ minWidth: 28, color: 'inherit' }}>
+                  {getMenuIcon(category.iconKey)}
                 </ListItemIcon>
                 <ListItemText
-                  primary={item.label}
-                  primaryTypographyProps={{ fontSize: 14, fontWeight: isActive ? 600 : 500 }}
+                  primary={category.label}
+                  primaryTypographyProps={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    textTransform: 'uppercase',
+                  }}
                 />
+                {isOpen ? <ExpandLessIcon sx={{ fontSize: 16 }} /> : <ExpandMoreIcon sx={{ fontSize: 16 }} />}
               </ListItemButton>
-            </ListItem>
+              <Collapse in={isOpen} timeout="auto" unmountOnExit={false}>
+                <List disablePadding sx={{ pl: 0.5 }}>
+                  {items.map((item) => {
+                    const isActive = isMenuRouteActive(item, location.pathname);
+                    return (
+                      <ListItem key={item.id} disablePadding sx={{ mb: 0.25 }}>
+                        <ListItemButton
+                          selected={isActive}
+                          onClick={() => {
+                            navigate(item.route);
+                            if (isMobile) dispatch(setMobileDrawerOpen(false));
+                          }}
+                          sx={{
+                            borderRadius: 1.5,
+                            py: 0.75,
+                            pl: 1.75,
+                            '&.Mui-selected': {
+                              bgcolor: 'rgba(30, 64, 175, 0.08)',
+                              color: 'primary.main',
+                              '& .MuiListItemIcon-root': {
+                                color: 'primary.main',
+                              },
+                            },
+                          }}
+                        >
+                          <ListItemIcon sx={{ minWidth: 32 }}>
+                            {item.route === '/chat' ? (
+                              <Badge color="primary" badgeContent={chatUnread} max={99}>
+                                {getMenuIcon(item.iconKey)}
+                              </Badge>
+                            ) : (
+                              getMenuIcon(item.iconKey)
+                            )}
+                          </ListItemIcon>
+                          <ListItemText
+                            primary={item.label}
+                            primaryTypographyProps={{
+                              fontSize: 13.5,
+                              fontWeight: isActive ? 600 : 500,
+                            }}
+                          />
+                        </ListItemButton>
+                      </ListItem>
+                    );
+                  })}
+                </List>
+              </Collapse>
+            </Box>
           );
         })}
       </List>

@@ -200,7 +200,7 @@ export const EmployeesPage = () => {
       if (editingEmp) {
         await employeeService.update(editingEmp._id, {
           firstName: values.firstName.trim(),
-          lastName: values.lastName.trim(),
+          lastName: (values.lastName ?? '').trim(),
           email: values.email.trim().toLowerCase(),
           countryCode: values.countryCode,
           mobileNumber: values.mobileNumber.trim(),
@@ -216,7 +216,7 @@ export const EmployeesPage = () => {
         await employeeService.create({
           employeeCode: values.employeeCode.trim().toUpperCase(),
           firstName: values.firstName.trim(),
-          lastName: values.lastName.trim(),
+          lastName: (values.lastName ?? '').trim(),
           email: values.email.trim().toLowerCase(),
           countryCode: values.countryCode,
           mobileNumber: values.mobileNumber.trim(),
@@ -304,7 +304,7 @@ export const EmployeesPage = () => {
         <Stack direction="row" spacing={1.5} alignItems="center">
           <Avatar src={row.profilePhotoUrl} sx={{ width: 34, height: 34, fontSize: 13 }}>
             {row.firstName[0]}
-            {row.lastName[0]}
+            {row.lastName?.[0] ?? ''}
           </Avatar>
           <Box>
             <Typography variant="body2" fontWeight={600}>
@@ -556,9 +556,8 @@ export const EmployeesPage = () => {
                   helperText={errors.firstName?.message}
                 />
                 <TextField
-                  label="Last Name"
+                  label="Last Name (Optional)"
                   fullWidth
-                  required
                   {...register('lastName')}
                   error={Boolean(errors.lastName)}
                   helperText={errors.lastName?.message}

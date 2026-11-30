@@ -2,15 +2,18 @@ import { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { PERMISSIONS } from '../config/permissions.js';
 import {
+  AuditLog,
   Conversation,
   ConversationMember,
   IConversation,
+  IMessageSystemEvent,
   Message,
   MessageReaction,
   MessageType,
   Project,
   ReactionEmoji,
   Task,
+  User,
 } from '../models/index.js';
 import {
   emitToConversation,
@@ -19,10 +22,12 @@ import {
   isUserOnline,
   registerConversationAuthorizer,
   registerProjectAuthorizer,
+  removeUserFromConversationRoom,
 } from '../sockets/socket.js';
 import { AuthenticatedUser } from '../types/auth.types.js';
 import { ApiError } from '../utils/ApiError.js';
 import { accessService, toIdString } from './access.service.js';
+import { notificationService } from './notification.service.js';
 import { ALLOWED_UPLOAD_MIME_TYPES, MAX_UPLOAD_SIZE_BYTES } from './storage.service.js';
 
 const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -141,7 +146,23 @@ export class ChatService {
       if (!project || !(await accessService.canAccessProject(user, project))) {
         throw new ApiError(404, 'Conversation not found');
       }
-      return { conversation, participantUserIds: await this.participantUserIdsForProject(project) };
+      const membership = await ConversationMember.findOne(
+        { conversationId: conversation._id, userId: user.userId },
+        { membershipStatus: 1 }
+      ).lean();
+      if (membership?.membershipStatus === 'left' || membership?.membershipStatus === 'removed') {
+        throw new ApiError(403, 'You are no longer a member of this group conversation');
+      }
+      const allUsers = await this.participantUserIdsForProject(project);
+      const inactiveMembers = await ConversationMember.find(
+        { conversationId: conversation._id, membershipStatus: { $in: ['left', 'removed'] } },
+        { userId: 1 }
+      ).lean();
+      const inactiveSet = new Set(inactiveMembers.map((m) => String(m.userId)));
+      return {
+        conversation,
+        participantUserIds: allUsers.filter((uid) => !inactiveSet.has(uid)),
+      };
     }
 
     if (!accessService.hasPermission(user, PERMISSIONS.CHAT_TASK)) {
@@ -196,6 +217,13 @@ export class ChatService {
       { conversationType: 'project', projectId: project._id },
       { title: project.name }
     );
+    const membership = await ConversationMember.findOne(
+      { conversationId: conversation._id, userId: user.userId },
+      { membershipStatus: 1 }
+    ).lean();
+    if (membership?.membershipStatus === 'left' || membership?.membershipStatus === 'removed') {
+      throw new ApiError(403, 'You have left this group conversation. Ask a project manager to add you again.');
+    }
     return this.describeConversation(user, conversation);
   }
 
@@ -266,12 +294,18 @@ export class ChatService {
         .limit(100)
         .lean();
       for (const p of projects) {
-        results.push(
-          await this.upsertConversation(
-            { conversationType: 'project', projectId: p._id },
-            { title: p.name }
-          )
+        const conv = await this.upsertConversation(
+          { conversationType: 'project', projectId: p._id },
+          { title: p.name }
         );
+        const mem = await ConversationMember.findOne(
+          { conversationId: conv._id, userId: user.userId },
+          { membershipStatus: 1 }
+        ).lean();
+        if (mem?.membershipStatus === 'left' || mem?.membershipStatus === 'removed') {
+          continue;
+        }
+        results.push(conv);
       }
     }
 
@@ -725,8 +759,17 @@ export class ChatService {
       ].filter(Boolean);
       const userMap = await accessService.employeeIdsToUserIds(allEmpIds);
 
+      const inactiveRecords = await ConversationMember.find(
+        { conversationId: conversation._id, membershipStatus: { $in: ['left', 'removed'] } },
+        { userId: 1, membershipStatus: 1, leftAt: 1 }
+      ).lean();
+      const inactiveByUserId = new Map(
+        inactiveRecords.map((r) => [String(r.userId), r])
+      );
+
       const seen = new Set<string>();
       const members: NonNullable<ReturnType<typeof mapMember>>[] = [];
+      const formerMembers: Array<NonNullable<ReturnType<typeof mapMember>> & { membershipStatus: string; leftAt?: Date }> = [];
 
       const pushUnique = (emp: PopulatedEmployee, role: string, extras?: Parameters<typeof mapMember>[3]) => {
         if (!emp?._id) return;
@@ -734,7 +777,17 @@ export class ChatService {
         if (seen.has(id)) return;
         seen.add(id);
         const mapped = mapMember(emp, role, userMap, extras);
-        if (mapped) members.push(mapped);
+        if (!mapped) return;
+        const inactive = mapped.userId ? inactiveByUserId.get(mapped.userId) : undefined;
+        if (inactive) {
+          formerMembers.push({
+            ...mapped,
+            membershipStatus: inactive.membershipStatus,
+            leftAt: inactive.leftAt,
+          });
+          return;
+        }
+        members.push(mapped);
       };
 
       pushUnique(manager, 'Project Manager', { isProjectManager: true });
@@ -766,7 +819,9 @@ export class ChatService {
         totalMembers: members.length,
         currentUserRole: currentUserMember?.role ?? (canManageMembers ? 'Admin' : 'Observer'),
         canManageMembers,
+        canLeaveGroup: Boolean(currentUserMember || members.some((m) => m.userId === user.userId)),
         members,
+        formerMembers: canManageMembers ? formerMembers : [],
       };
     }
 
@@ -872,8 +927,207 @@ export class ChatService {
       totalMembers: members.length,
       currentUserRole: currentUserMember?.role ?? (editPerm.allowed ? 'Manager' : 'Participant'),
       canManageMembers: editPerm.allowed,
+      canLeaveGroup: false,
       members,
+      formerMembers: [],
     };
+  }
+
+  async createSystemMessage(
+    conversationId: string,
+    actorUserId: string,
+    content: string,
+    systemEvent: IMessageSystemEvent
+  ) {
+    const convObjId = new Types.ObjectId(conversationId);
+    const created = await Message.create({
+      conversationId: convObjId,
+      senderId: new Types.ObjectId(actorUserId),
+      messageType: 'system',
+      content,
+      systemEvent,
+    });
+
+    await Conversation.updateOne(
+      { _id: convObjId },
+      {
+        $set: {
+          lastMessage: {
+            messageId: created._id,
+            senderUserId: new Types.ObjectId(actorUserId),
+            senderName: 'System',
+            preview: content.slice(0, 160),
+            messageType: 'system',
+            createdAt: created.createdAt,
+          },
+          lastMessageAt: created.createdAt,
+        },
+        $inc: { messageCount: 1 },
+      }
+    );
+
+    const populated = await Message.findById(created._id).populate(messagePopulate).lean();
+    const messageWithReactions = populated ? { ...populated, reactions: [] as ReactionSummary[] } : populated;
+    emitToConversation(conversationId, 'chat:message', {
+      conversationId,
+      message: messageWithReactions,
+    });
+    emitToConversation(conversationId, 'conversation:system-message:created', {
+      conversationId,
+      message: messageWithReactions,
+    });
+    return messageWithReactions;
+  }
+
+  async leaveConversation(user: AuthenticatedUser, conversationId: string) {
+    const { conversation, participantUserIds } = await this.authorize(user, conversationId);
+    if (conversation.conversationType !== 'project') {
+      throw new ApiError(400, 'You can only leave project group conversations');
+    }
+
+    const now = new Date();
+    await ConversationMember.findOneAndUpdate(
+      { conversationId: conversation._id, userId: user.userId },
+      {
+        $set: { membershipStatus: 'left', leftAt: now },
+        $setOnInsert: { joinedAt: now },
+      },
+      { upsert: true, returnDocument: 'after' }
+    );
+
+    // Immediately evict this user's sockets from the conversation room.
+    removeUserFromConversationRoom(user.userId, conversationId);
+
+    const userName = `${user.firstName} ${user.lastName}`.trim() || 'A member';
+    const systemMessage = await this.createSystemMessage(
+      conversationId,
+      user.userId,
+      `${userName} left the group.`,
+      {
+        type: 'member_left',
+        targetUserId: new Types.ObjectId(user.userId),
+        actorUserId: new Types.ObjectId(user.userId),
+      }
+    );
+
+    await AuditLog.create({
+      actorUserId: new Types.ObjectId(user.userId),
+      action: 'chat.member_left',
+      entityType: 'Conversation',
+      entityId: conversation._id,
+      metadata: {
+        conversationId,
+        projectId: String(conversation.projectId),
+        userName,
+      },
+    });
+
+    emitToConversation(conversationId, 'conversation:member:left', {
+      conversationId,
+      userId: user.userId,
+      userName,
+    });
+    emitToConversation(conversationId, 'conversation:members:updated', { conversationId });
+    emitToUser(user.userId, 'conversation:member:updated', {
+      conversationId,
+      revoked: true,
+      left: true,
+    });
+
+    const remainingUsers = participantUserIds.filter((uid) => uid !== user.userId);
+    emitToUsers(remainingUsers, 'conversation:members:updated', { conversationId });
+
+    return { conversationId, leftAt: now, systemMessage };
+  }
+
+  async readdMember(user: AuthenticatedUser, conversationId: string, targetUserId: string) {
+    const conversation = await Conversation.findById(conversationId).lean<ConversationLean>();
+    if (!conversation || conversation.conversationType !== 'project') {
+      throw new ApiError(404, 'Project conversation not found');
+    }
+
+    const project = await Project.findById(conversation.projectId, {
+      name: 1,
+      code: 1,
+      managerId: 1,
+      teamLeaderId: 1,
+      memberIds: 1,
+    }).lean();
+    if (!project || !(await accessService.canManageProjectMembers(user, project))) {
+      throw new ApiError(403, 'Only authorized project managers or team leaders can re-add members');
+    }
+
+    const targetUser = await User.findById(targetUserId, {
+      _id: 1,
+      firstName: 1,
+      lastName: 1,
+      isActive: 1,
+      employeeId: 1,
+    }).lean();
+    if (!targetUser || !targetUser.isActive) {
+      throw new ApiError(404, 'Target user not found or inactive');
+    }
+
+    const now = new Date();
+    await ConversationMember.findOneAndUpdate(
+      { conversationId: conversation._id, userId: targetUser._id },
+      {
+        $set: {
+          membershipStatus: 'active',
+          joinedAt: now,
+          addedBy: new Types.ObjectId(user.userId),
+        },
+        $unset: { leftAt: 1, removedBy: 1 },
+      },
+      { upsert: true, returnDocument: 'after' }
+    );
+
+    const targetName = `${targetUser.firstName} ${targetUser.lastName}`.trim() || 'A member';
+    const systemMessage = await this.createSystemMessage(
+      conversationId,
+      user.userId,
+      `${targetName} was added to the group.`,
+      {
+        type: 'member_added',
+        targetUserId: targetUser._id,
+        actorUserId: new Types.ObjectId(user.userId),
+      }
+    );
+
+    await AuditLog.create({
+      actorUserId: new Types.ObjectId(user.userId),
+      action: 'chat.member_added',
+      entityType: 'Conversation',
+      entityId: conversation._id,
+      metadata: {
+        conversationId,
+        targetUserId,
+        targetName,
+      },
+    });
+
+    if (targetUserId !== user.userId) {
+      await notificationService.notifyUser({
+        recipientUserId: targetUserId,
+        title: 'Added to Project Chat',
+        message: `You were added back to the ${project.name} project chat.`,
+        type: 'project_assigned',
+        entityType: 'Conversation',
+        entityId: conversationId,
+        actionUrl: `/chat?c=${conversationId}`,
+        actionLabel: 'Open Chat',
+      });
+    }
+
+    emitToConversation(conversationId, 'conversation:member:added', {
+      conversationId,
+      userId: targetUserId,
+      userName: targetName,
+    });
+    emitToConversation(conversationId, 'conversation:members:updated', { conversationId });
+    emitToUser(targetUserId, 'conversation:member:updated', { conversationId, restored: true });
+
+    return { conversationId, userId: targetUserId, systemMessage };
   }
 }
 

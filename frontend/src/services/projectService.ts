@@ -32,6 +32,8 @@ export interface ProjectItem {
   priority: ProjectPriority;
   status: ProjectStatus;
   progress: number;
+  completedTaskCount?: number;
+  totalTaskCount?: number;
   attachments?: Array<{
     _id?: string;
     name: string;

@@ -31,6 +31,7 @@ import { AxiosError } from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChatPanel } from '../../components/chat/ChatPanel';
 import { ConversationMembersPanel } from '../../components/chat/ConversationMembersPanel';
+import { StatusChip } from '../../components/common/StatusChip';
 import { EmptyState } from '../../components/common/EmptyState';
 import { useToast } from '../../components/common/ToastProvider';
 import { useSocketEvent } from '../../hooks/useSocketEvent';
@@ -199,13 +200,29 @@ export const ChatPage = () => {
                     </Stack>
                   }
                   secondary={
-                    <Typography variant="caption" color="text.secondary" noWrap component="span" display="block">
-                      {c.lastMessage
-                        ? `${c.lastMessage.senderName}: ${c.lastMessage.preview}`
-                        : c.conversationType === 'project'
-                          ? `Project channel · ${c.project?.code ?? ''}`
-                          : 'Task discussion'}
-                    </Typography>
+                    <Box component="span" sx={{ display: 'block', mt: 0.25 }}>
+                      <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 0.25 }}>
+                        <Chip
+                          size="small"
+                          label={c.conversationType === 'project' ? 'Project' : 'Task'}
+                          color={c.conversationType === 'project' ? 'primary' : 'secondary'}
+                          variant="outlined"
+                          sx={{ height: 18, fontSize: 10, fontWeight: 600 }}
+                        />
+                        {c.conversationType === 'task' && c.project?.code && (
+                          <Typography variant="caption" color="text.secondary" noWrap>
+                            {c.project.code}
+                          </Typography>
+                        )}
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary" noWrap component="span" display="block">
+                        {c.lastMessage
+                          ? `${c.lastMessage.senderName}: ${c.lastMessage.preview}`
+                          : c.conversationType === 'project'
+                            ? `Project channel · ${c.project?.code ?? ''}`
+                            : 'Task discussion'}
+                      </Typography>
+                    </Box>
                   }
                 />
               </ListItemButton>
@@ -218,25 +235,58 @@ export const ChatPage = () => {
 
   const pane = selected ? (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 2, py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1.25}
+        sx={{
+          px: 2,
+          py: 1.25,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+          borderTop: '3px solid',
+          borderTopColor: selected.conversationType === 'project' ? 'primary.main' : 'secondary.main',
+          bgcolor:
+            selected.conversationType === 'project'
+              ? 'rgba(30, 64, 175, 0.03)'
+              : 'rgba(124, 58, 237, 0.03)',
+        }}
+      >
         {isMobile && (
           <IconButton onClick={() => setSearchParams({})} aria-label="Back to conversations">
             <ArrowBackIcon />
           </IconButton>
         )}
+        <Avatar
+          sx={{
+            bgcolor: selected.conversationType === 'project' ? 'primary.main' : 'secondary.main',
+            width: 36,
+            height: 36,
+            flexShrink: 0,
+          }}
+        >
+          {selected.conversationType === 'project' ? (
+            <FolderOutlinedIcon fontSize="small" />
+          ) : (
+            <TaskAltOutlinedIcon fontSize="small" />
+          )}
+        </Avatar>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="subtitle1" fontWeight={700} noWrap>
             {selected.title}
           </Typography>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
             <Chip
               size="small"
-              label={selected.conversationType === 'project' ? 'Project chat' : 'Task discussion'}
-              variant="outlined"
+              label={selected.conversationType === 'project' ? 'Project Channel' : 'Task Discussion'}
+              color={selected.conversationType === 'project' ? 'primary' : 'secondary'}
+              variant="filled"
+              sx={{ height: 20, fontSize: 11, fontWeight: 600 }}
             />
+            {selected.task?.status && <StatusChip status={selected.task.status} />}
             {selected.project && (
               <Typography variant="caption" color="text.secondary" noWrap>
-                {selected.project.name} ({selected.project.code})
+                Project: {selected.project.name} ({selected.project.code})
               </Typography>
             )}
           </Stack>
@@ -282,6 +332,10 @@ export const ChatPage = () => {
               conversationId={selected._id}
               onClose={() => setMembersOpen(false)}
               onMembersLoaded={setMemberCount}
+              onLeftGroup={() => {
+                setSearchParams({}, { replace: true });
+                void load();
+              }}
             />
           </Box>
         )}
@@ -298,6 +352,11 @@ export const ChatPage = () => {
             conversationId={selected._id}
             onClose={() => setMembersOpen(false)}
             onMembersLoaded={setMemberCount}
+            onLeftGroup={() => {
+              setMembersOpen(false);
+              setSearchParams({}, { replace: true });
+              void load();
+            }}
           />
         </Drawer>
       )}

@@ -3,7 +3,7 @@ import { apiClient } from './api';
 import { ApiEnvelope } from './healthService';
 
 export type ConversationType = 'project' | 'task';
-export type MessageType = 'text' | 'image' | 'file';
+export type MessageType = 'text' | 'image' | 'file' | 'system';
 
 export const SUPPORTED_REACTION_EMOJIS = [
   '👍',
@@ -129,7 +129,11 @@ export interface ConversationMembersResponse {
   totalMembers: number;
   currentUserRole: string;
   canManageMembers: boolean;
+  canLeaveGroup?: boolean;
   members: ConversationMemberInfo[];
+  formerMembers?: Array<
+    ConversationMemberInfo & { membershipStatus: string; leftAt?: string }
+  >;
 }
 
 export const CHAT_ALLOWED_MIME = [
@@ -247,6 +251,17 @@ export const chatService = {
       `/chat/conversations/${conversationId}/members`
     );
     return res.data.data;
+  },
+
+  async leaveConversation(conversationId: string): Promise<{ conversationId: string; leftAt: string }> {
+    const res = await apiClient.post<ApiEnvelope<{ conversationId: string; leftAt: string }>>(
+      `/chat/conversations/${conversationId}/leave`
+    );
+    return res.data.data;
+  },
+
+  async readdChatMember(conversationId: string, userId: string): Promise<void> {
+    await apiClient.post(`/chat/conversations/${conversationId}/members/readd`, { userId });
   },
 
   async isStorageConfigured(): Promise<boolean> {

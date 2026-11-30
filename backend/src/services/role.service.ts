@@ -32,10 +32,19 @@ export class RoleService {
     return role;
   }
 
+  private deriveSlug(name: string): string {
+    return name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60);
+  }
+
   async createRole(
     input: {
       name: string;
-      slug: string;
+      slug?: string;
       description?: string;
       permissionIds: string[];
       menuKeys: string[];
@@ -43,8 +52,13 @@ export class RoleService {
     actorUserId: string,
     meta: RequestMeta
   ) {
+    const slug = (input.slug?.trim() || this.deriveSlug(input.name)).toLowerCase();
+    if (!/^[a-z0-9_]{2,60}$/.test(slug)) {
+      throw new ApiError(400, 'Role slug must be 2–60 lowercase letters, numbers, or underscores');
+    }
+
     const existing = await roleRepository.exists({
-      $or: [{ slug: input.slug }, { name: input.name }],
+      $or: [{ slug }, { name: input.name }],
     });
     if (existing) {
       throw new ApiError(409, 'A role with this name or slug already exists');
@@ -54,7 +68,7 @@ export class RoleService {
 
     const created = await roleRepository.create({
       name: input.name,
-      slug: input.slug,
+      slug,
       description: input.description ?? '',
       permissions: Array.from(new Set(input.permissionIds)) as unknown as never[],
       menuKeys: Array.from(new Set(input.menuKeys)),
@@ -67,7 +81,7 @@ export class RoleService {
       action: 'role.create',
       entityType: 'Role',
       entityId: created._id as never,
-      metadata: { name: input.name, slug: input.slug },
+      metadata: { name: input.name, slug },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });

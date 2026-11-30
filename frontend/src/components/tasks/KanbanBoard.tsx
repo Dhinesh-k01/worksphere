@@ -16,6 +16,7 @@ import { Box, Chip, CircularProgress, Paper, Stack, Tooltip, Typography } from '
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { StatusChip } from '../common/StatusChip';
+import { TaskChatButton } from './TaskChatButton';
 import { TaskItem, TaskStatus } from '../../services/taskService';
 
 export const KANBAN_COLUMNS: Array<{ status: TaskStatus; label: string; accent: string }> = [
@@ -259,10 +260,19 @@ const TaskCardBody = ({
       <StatusChip status={task.priority} />
       {isTaskOverdue(task) && <StatusChip status="overdue" />}
     </Stack>
-    {task.assigneeId && (
-      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.75 }}>
-        {task.assigneeId.firstName} {task.assigneeId.lastName}
+    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.75 }}>
+      <Typography variant="caption" color="text.secondary" noWrap>
+        {task.assigneeId
+          ? `${task.assigneeId.firstName} ${task.assigneeId.lastName}`
+          : 'Unassigned'}
       </Typography>
-    )}
+      {!dragging && (
+        <TaskChatButton
+          projectId={task.projectId?._id}
+          projectName={task.projectId?.name}
+          size="small"
+        />
+      )}
+    </Stack>
   </Paper>
 );

@@ -5,12 +5,14 @@ import {
   Button,
   Checkbox,
   Chip,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
   FormControlLabel,
+  IconButton,
   MenuItem,
   Paper,
   Skeleton,
@@ -29,11 +31,18 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { AxiosError } from 'axios';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { DataTableToolbar } from '../../components/common/DataTableToolbar';
 import { LoadingButton } from '../../components/common/LoadingButton';
 import { useToast } from '../../components/common/ToastProvider';
+import {
+  getActiveMenuItems,
+  getCategorizedMenus,
+  getMenuIcon,
+} from '../../config/menuRegistry';
 import {
   PermissionItem,
   RoleItem,
@@ -41,20 +50,8 @@ import {
   UserListItem,
 } from '../../services/roleService';
 
-const MENU_KEY_OPTIONS: Array<{ key: string; label: string }> = [
-  { key: 'dashboard', label: 'Dashboard' },
-  { key: 'employees', label: 'Employees' },
-  { key: 'departments', label: 'Departments' },
-  { key: 'projects', label: 'Projects' },
-  { key: 'tasks', label: 'Tasks' },
-  { key: 'chat', label: 'Team Chat' },
-  { key: 'eod', label: 'EOD Reports' },
-  { key: 'attendance', label: 'Attendance' },
-  { key: 'leave', label: 'Leave' },
-  { key: 'analytics', label: 'Analytics' },
-  { key: 'roles', label: 'Roles & Access' },
-  { key: 'audit', label: 'Audit Logs' },
-];
+const CATEGORIZED_MENUS = getCategorizedMenus();
+const ALL_ACTIVE_MENU_ITEMS = getActiveMenuItems();
 
 const MODULE_LABELS: Record<string, string> = {
   users: 'Users',
@@ -65,6 +62,7 @@ const MODULE_LABELS: Record<string, string> = {
   chat: 'Team Chat',
   eod: 'EOD Reports',
   attendance: 'Attendance',
+  hr_config: 'HR & Attendance Configuration',
   leave: 'Leave Management',
   reports: 'Reports & Analytics',
   roles: 'Roles & Permissions',
@@ -81,6 +79,14 @@ const formatPermissionLabel = (key: string) =>
     .map((part) => part.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
     .join(' — ');
 
+const toRoleSlug = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60);
+
 export const RolesPage = () => {
   const { showSuccess, showError, showWarning } = useToast();
   const [tab, setTab] = useState(0);
@@ -95,11 +101,13 @@ export const RolesPage = () => {
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
   const [roleName, setRoleName] = useState('');
   const [roleSlug, setRoleSlug] = useState('');
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [roleDescription, setRoleDescription] = useState('');
   const [selectedPermIds, setSelectedPermIds] = useState<string[]>([]);
   const [selectedMenuKeys, setSelectedMenuKeys] = useState<string[]>(['dashboard']);
   const [savingRole, setSavingRole] = useState(false);
   const [roleFormError, setRoleFormError] = useState<string | null>(null);
+  const [collapsedPermModules, setCollapsedPermModules] = useState<Record<string, boolean>>({});
 
   // Users tab state
   const [users, setUsers] = useState<UserListItem[]>([]);
@@ -178,6 +186,7 @@ export const RolesPage = () => {
     setEditingRole(null);
     setRoleName('');
     setRoleSlug('');
+    setSlugManuallyEdited(false);
     setRoleDescription('');
     setSelectedPermIds([]);
     setSelectedMenuKeys(['dashboard']);
@@ -189,6 +198,7 @@ export const RolesPage = () => {
     setEditingRole(role);
     setRoleName(role.name);
     setRoleSlug(role.slug);
+    setSlugManuallyEdited(true);
     setRoleDescription(role.description);
     setSelectedPermIds(role.permissions.map((p) => p._id));
     setSelectedMenuKeys(role.menuKeys);
@@ -209,11 +219,12 @@ export const RolesPage = () => {
   };
 
   const handleSaveRole = async () => {
+    const effectiveSlug = (roleSlug.trim() || toRoleSlug(roleName)).toLowerCase();
     if (roleName.trim().length < 2) {
       setRoleFormError('Role name must be at least 2 characters');
       return;
     }
-    if (!/^[a-z0-9_]{2,60}$/.test(roleSlug.trim())) {
+    if (!/^[a-z0-9_]{2,60}$/.test(effectiveSlug)) {
       setRoleFormError('Slug must be 2–60 lowercase letters, numbers, or underscores');
       return;
     }
@@ -236,7 +247,7 @@ export const RolesPage = () => {
       } else {
         await roleService.createRole({
           name: roleName.trim(),
-          slug: roleSlug.trim(),
+          slug: effectiveSlug,
           description: roleDescription.trim(),
           permissionIds: selectedPermIds,
           menuKeys: selectedMenuKeys,
@@ -528,16 +539,31 @@ export const RolesPage = () => {
               <TextField
                 label="Role Name"
                 fullWidth
+                required
                 value={roleName}
-                onChange={(e) => setRoleName(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRoleName(val);
+                  if (!editingRole && !slugManuallyEdited) {
+                    setRoleSlug(toRoleSlug(val));
+                  }
+                }}
               />
               <TextField
-                label="Slug"
+                label="System Slug (Auto-generated)"
                 fullWidth
                 disabled={Boolean(editingRole)}
                 value={roleSlug}
-                onChange={(e) => setRoleSlug(e.target.value)}
-                helperText="Lowercase letters, numbers, underscores (e.g. team_lead)"
+                onChange={(e) => {
+                  const val = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
+                  setRoleSlug(val);
+                  setSlugManuallyEdited(val.length > 0);
+                }}
+                helperText={
+                  editingRole
+                    ? 'Internal system identifier (locked after creation)'
+                    : 'Unique internal key used by permissions & APIs (e.g. digital_marketing). Auto-filled from Role Name.'
+                }
               />
             </Stack>
             <TextField
@@ -549,80 +575,195 @@ export const RolesPage = () => {
 
             <Divider />
             <Box>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                <Typography variant="subtitle2">
-                  Side Menu Access ({selectedMenuKeys.length} / {MENU_KEY_OPTIONS.length} enabled)
-                </Typography>
-                <Button
-                  size="small"
-                  variant="text"
-                  onClick={() => {
-                    const allSelected = MENU_KEY_OPTIONS.every((m) =>
-                      selectedMenuKeys.includes(m.key)
-                    );
-                    setSelectedMenuKeys(allSelected ? [] : MENU_KEY_OPTIONS.map((m) => m.key));
-                  }}
-                >
-                  {MENU_KEY_OPTIONS.every((m) => selectedMenuKeys.includes(m.key))
-                    ? 'Clear All'
-                    : 'Allow All'}
-                </Button>
-              </Stack>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' },
-                  gap: 0.5,
-                  p: 1.5,
-                  borderRadius: 1.5,
-                  bgcolor: '#F8FAFC',
-                  border: '1px solid',
-                  borderColor: 'divider',
-                }}
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ xs: 'flex-start', sm: 'center' }}
+                spacing={1}
+                sx={{ mb: 1.5 }}
               >
-                {MENU_KEY_OPTIONS.map((mk) => (
-                  <FormControlLabel
-                    key={mk.key}
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={selectedMenuKeys.includes(mk.key)}
-                        onChange={() => toggleMenuKey(mk.key)}
-                      />
+                <Typography variant="subtitle2" fontWeight={700}>
+                  Side Menu Access (
+                  {ALL_ACTIVE_MENU_ITEMS.filter((m) => selectedMenuKeys.includes(m.id)).length} /{' '}
+                  {ALL_ACTIVE_MENU_ITEMS.length} enabled)
+                </Typography>
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() =>
+                      setSelectedMenuKeys(ALL_ACTIVE_MENU_ITEMS.map((m) => m.id))
                     }
-                    label={<Typography variant="body2">{mk.label}</Typography>}
-                  />
-                ))}
-              </Box>
+                  >
+                    Allow All Menus
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="text"
+                    color="inherit"
+                    onClick={() => setSelectedMenuKeys([])}
+                  >
+                    Remove All Menus
+                  </Button>
+                </Stack>
+              </Stack>
+
+              <Stack spacing={1.5}>
+                {CATEGORIZED_MENUS.map(({ category, items }) => {
+                  const catIds = items.map((m) => m.id);
+                  const selectedInCat = catIds.filter((id) =>
+                    selectedMenuKeys.includes(id)
+                  ).length;
+                  const allInCat = catIds.length > 0 && selectedInCat === catIds.length;
+                  const someInCat = selectedInCat > 0 && selectedInCat < catIds.length;
+
+                  return (
+                    <Box
+                      key={category.id}
+                      sx={{
+                        p: 1.5,
+                        borderRadius: 1.5,
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        bgcolor: '#F8FAFC',
+                      }}
+                    >
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        justifyContent="space-between"
+                        alignItems={{ xs: 'flex-start', sm: 'center' }}
+                        spacing={1}
+                        sx={{ mb: 0.75 }}
+                      >
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Checkbox
+                            size="small"
+                            checked={allInCat}
+                            indeterminate={someInCat}
+                            onChange={() => {
+                              if (allInCat) {
+                                setSelectedMenuKeys((prev) =>
+                                  prev.filter((k) => !catIds.includes(k))
+                                );
+                              } else {
+                                setSelectedMenuKeys((prev) =>
+                                  Array.from(new Set([...prev, ...catIds]))
+                                );
+                              }
+                            }}
+                            sx={{ p: 0.25 }}
+                          />
+                          <Box sx={{ color: 'text.secondary', display: 'flex' }}>
+                            {getMenuIcon(category.iconKey)}
+                          </Box>
+                          <Typography variant="subtitle2" fontWeight={700}>
+                            {category.label}
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={`${selectedInCat}/${catIds.length}`}
+                            color={allInCat ? 'primary' : 'default'}
+                            variant={selectedInCat > 0 ? 'filled' : 'outlined'}
+                            sx={{ height: 20, fontSize: 11 }}
+                          />
+                        </Stack>
+                        <Stack direction="row" spacing={0.5}>
+                          <Button
+                            size="small"
+                            onClick={() =>
+                              setSelectedMenuKeys((prev) =>
+                                Array.from(new Set([...prev, ...catIds]))
+                              )
+                            }
+                          >
+                            Allow All
+                          </Button>
+                          <Button
+                            size="small"
+                            color="inherit"
+                            onClick={() =>
+                              setSelectedMenuKeys((prev) =>
+                                prev.filter((k) => !catIds.includes(k))
+                              )
+                            }
+                          >
+                            Remove All
+                          </Button>
+                        </Stack>
+                      </Stack>
+                      <Box
+                        sx={{
+                          display: 'grid',
+                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
+                          gap: 0.5,
+                          pl: 3.5,
+                        }}
+                      >
+                        {items.map((item) => (
+                          <FormControlLabel
+                            key={item.id}
+                            control={
+                              <Checkbox
+                                size="small"
+                                checked={selectedMenuKeys.includes(item.id)}
+                                onChange={() => toggleMenuKey(item.id)}
+                              />
+                            }
+                            label={
+                              <Stack direction="row" spacing={0.75} alignItems="center">
+                                <Typography variant="body2" fontWeight={500}>
+                                  {item.label}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  ({item.route})
+                                </Typography>
+                              </Stack>
+                            }
+                          />
+                        ))}
+                      </Box>
+                    </Box>
+                  );
+                })}
+              </Stack>
             </Box>
 
             <Divider />
             <Box>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-                <Typography variant="subtitle2">
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ xs: 'flex-start', sm: 'center' }}
+                spacing={1}
+                sx={{ mb: 1.5 }}
+              >
+                <Typography variant="subtitle2" fontWeight={700}>
                   Permissions ({selectedPermIds.length} / {permissions.length} selected)
                 </Typography>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => {
-                    const allSelected =
-                      permissions.length > 0 &&
-                      permissions.every((p) => selectedPermIds.includes(p._id));
-                    setSelectedPermIds(allSelected ? [] : permissions.map((p) => p._id));
-                  }}
-                >
-                  {permissions.length > 0 &&
-                  permissions.every((p) => selectedPermIds.includes(p._id))
-                    ? 'Clear All Permissions'
-                    : 'Allow All Permissions'}
-                </Button>
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => setSelectedPermIds(permissions.map((p) => p._id))}
+                  >
+                    Allow All Permissions
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="text"
+                    color="inherit"
+                    onClick={() => setSelectedPermIds([])}
+                  >
+                    Remove All
+                  </Button>
+                </Stack>
               </Stack>
-              <Stack spacing={2}>
+              <Stack spacing={1.5}>
                 {permissionsByModule.map(([mod, perms]) => {
                   const modIds = perms.map((p) => p._id);
                   const selectedInMod = modIds.filter((id) => selectedPermIds.includes(id)).length;
                   const allInModSelected = modIds.length > 0 && selectedInMod === modIds.length;
+                  const isCollapsed = Boolean(collapsedPermModules[mod]);
                   return (
                     <Box
                       key={mod}
@@ -635,12 +776,22 @@ export const RolesPage = () => {
                       }}
                     >
                       <Stack
-                        direction="row"
+                        direction={{ xs: 'column', sm: 'row' }}
                         justifyContent="space-between"
-                        alignItems="center"
-                        sx={{ mb: 1 }}
+                        alignItems={{ xs: 'flex-start', sm: 'center' }}
+                        spacing={1}
+                        sx={{ mb: isCollapsed ? 0 : 1 }}
                       >
-                        <Stack direction="row" spacing={1} alignItems="center">
+                        <Stack direction="row" spacing={0.75} alignItems="center">
+                          <IconButton
+                            size="small"
+                            onClick={() =>
+                              setCollapsedPermModules((prev) => ({ ...prev, [mod]: !prev[mod] }))
+                            }
+                            aria-label={`Toggle ${mod} permissions`}
+                          >
+                            {isCollapsed ? <ExpandMoreIcon fontSize="small" /> : <ExpandLessIcon fontSize="small" />}
+                          </IconButton>
                           <Typography variant="subtitle2" fontWeight={700}>
                             {formatModuleLabel(mod)}
                           </Typography>
@@ -652,55 +803,64 @@ export const RolesPage = () => {
                             sx={{ height: 20, fontSize: 11 }}
                           />
                         </Stack>
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            if (allInModSelected) {
-                              setSelectedPermIds((prev) =>
-                                prev.filter((id) => !modIds.includes(id))
-                              );
-                            } else {
+                        <Stack direction="row" spacing={0.5}>
+                          <Button
+                            size="small"
+                            onClick={() =>
                               setSelectedPermIds((prev) =>
                                 Array.from(new Set([...prev, ...modIds]))
-                              );
+                              )
                             }
+                          >
+                            Allow All
+                          </Button>
+                          <Button
+                            size="small"
+                            color="inherit"
+                            onClick={() =>
+                              setSelectedPermIds((prev) =>
+                                prev.filter((id) => !modIds.includes(id))
+                              )
+                            }
+                          >
+                            Remove All
+                          </Button>
+                        </Stack>
+                      </Stack>
+                      <Collapse in={!isCollapsed} timeout="auto">
+                        <Box
+                          sx={{
+                            display: 'grid',
+                            gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
+                            gap: 0.75,
                           }}
                         >
-                          {allInModSelected ? 'Clear Section' : 'Allow All'}
-                        </Button>
-                      </Stack>
-                      <Box
-                        sx={{
-                          display: 'grid',
-                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
-                          gap: 0.75,
-                        }}
-                      >
-                        {perms.map((p) => (
-                          <FormControlLabel
-                            key={p._id}
-                            sx={{ alignItems: 'flex-start', m: 0 }}
-                            control={
-                              <Checkbox
-                                size="small"
-                                checked={selectedPermIds.includes(p._id)}
-                                onChange={() => togglePermission(p._id)}
-                                sx={{ pt: 0.25 }}
-                              />
-                            }
-                            label={
-                              <Box>
-                                <Typography variant="body2" fontWeight={500}>
-                                  {formatPermissionLabel(p.key)}
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary" display="block">
-                                  {p.description || p.key}
-                                </Typography>
-                              </Box>
-                            }
-                          />
-                        ))}
-                      </Box>
+                          {perms.map((p) => (
+                            <FormControlLabel
+                              key={p._id}
+                              sx={{ alignItems: 'flex-start', m: 0 }}
+                              control={
+                                <Checkbox
+                                  size="small"
+                                  checked={selectedPermIds.includes(p._id)}
+                                  onChange={() => togglePermission(p._id)}
+                                  sx={{ pt: 0.25 }}
+                                />
+                              }
+                              label={
+                                <Box>
+                                  <Typography variant="body2" fontWeight={500}>
+                                    {formatPermissionLabel(p.key)}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary" display="block">
+                                    {p.description || p.key}
+                                  </Typography>
+                                </Box>
+                              }
+                            />
+                          ))}
+                        </Box>
+                      </Collapse>
                     </Box>
                   );
                 })}
@@ -723,7 +883,7 @@ export const RolesPage = () => {
                 void handleSaveRole();
               }
             }}
-            disabled={!roleName.trim() || !roleSlug.trim()}
+            disabled={!roleName.trim()}
           >
             Save Role
           </LoadingButton>

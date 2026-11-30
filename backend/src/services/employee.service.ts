@@ -92,7 +92,7 @@ export class EmployeeService {
     input: {
       employeeCode: string;
       firstName: string;
-      lastName: string;
+      lastName?: string;
       email: string;
       countryCode?: string;
       mobileNumber?: string;
@@ -128,7 +128,7 @@ export class EmployeeService {
         {
           employeeCode: input.employeeCode,
           firstName: input.firstName.trim(),
-          lastName: input.lastName.trim(),
+          lastName: (input.lastName ?? '').trim(),
           email: normalizedEmail,
           phone: normPhone.mobileNumber,
           countryCode: normPhone.countryCode,
@@ -169,7 +169,7 @@ export class EmployeeService {
           _id: empId,
           email: normalizedEmail,
           firstName: input.firstName.trim(),
-          lastName: input.lastName.trim(),
+          lastName: (input.lastName ?? '').trim(),
         },
         session,
         defaultPasswordHash

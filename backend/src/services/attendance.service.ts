@@ -1,7 +1,7 @@
 import { Attendance, AuditLog } from '../models/index.js';
 import { dispatchEodReport } from '../jobs/dispatcher.js';
 import { emitToUser } from '../sockets/socket.js';
-import { getOrgTimeParts, shiftDateKey } from '../utils/orgTime.js';
+import { getOrgTimeParts, parseHHmm, shiftDateKey } from '../utils/orgTime.js';
 import { withTransaction } from '../utils/transaction.js';
 import { attendanceRepository } from '../repositories/attendance.repository.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
@@ -43,9 +43,11 @@ export class AttendanceService {
       throw new ApiError(409, `You have already checked in for ${dateKey}`);
     }
 
+    const settings = await settingsService.getAttendanceSettings();
+    const startMinutes = parseHHmm(settings.officialCheckInTime) ?? 9 * 60 + 30;
+    const graceMinutes = settings.gracePeriodMinutes ?? 0;
     const totalMinutesNow = hour * 60 + minute;
-    const startMinutes = WORK_START_HOUR * 60 + WORK_START_MINUTE;
-    const lateMinutes = Math.max(0, totalMinutesNow - startMinutes);
+    const lateMinutes = Math.max(0, totalMinutesNow - (startMinutes + graceMinutes));
     const isLate = lateMinutes > 0;
 
     const record = await attendanceRepository.create({
@@ -115,8 +117,9 @@ export class AttendanceService {
       0,
       Math.round((now.getTime() - record.checkInAt.getTime()) / 60000)
     );
+    const halfDayThreshold = settings.halfDayThresholdMinutes ?? HALF_DAY_THRESHOLD_MINUTES;
     const nextStatus =
-      workingMinutes < HALF_DAY_THRESHOLD_MINUTES && record.status !== 'late'
+      workingMinutes < halfDayThreshold && record.status !== 'late'
         ? 'half_day'
         : record.status;
     const nextNotes = input.notes

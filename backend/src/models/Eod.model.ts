@@ -248,12 +248,14 @@ eodReportSchema.index({ createdAt: 1 }, { expireAfterSeconds: 2 * 365 * 24 * 60 
 
 export const EodReport = model<IEodReport>('EodReport', eodReportSchema);
 
+export type CheckoutReminderType = 'checkout' | 'checkout_18' | 'checkout_19' | 'checkout_20';
+
 export interface IAttendanceReminder extends Document {
   employeeId: Types.ObjectId;
   userId?: Types.ObjectId;
   attendanceId: Types.ObjectId;
   dateKey: string;
-  type: 'checkout';
+  type: CheckoutReminderType;
   notificationId?: Types.ObjectId;
   sentAt: Date;
   createdAt: Date;
@@ -266,7 +268,11 @@ const attendanceReminderSchema = new Schema<IAttendanceReminder>(
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
     attendanceId: { type: Schema.Types.ObjectId, ref: 'Attendance', required: true },
     dateKey: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
-    type: { type: String, enum: ['checkout'], default: 'checkout' },
+    type: {
+      type: String,
+      enum: ['checkout', 'checkout_18', 'checkout_19', 'checkout_20'],
+      default: 'checkout',
+    },
     notificationId: { type: Schema.Types.ObjectId, ref: 'Notification' },
     sentAt: { type: Date, required: true },
   },

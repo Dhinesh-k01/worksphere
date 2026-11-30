@@ -4,7 +4,9 @@ export interface IEmployeeLeaveBalance extends Document {
   employeeId: Types.ObjectId;
   leaveTypeId: Types.ObjectId;
   year: number;
+  openingDays: number;
   allocatedDays: number;
+  monthlyCreditedDays: number;
   usedDays: number;
   pendingDays: number;
   /** Units carried forward from the previous leave year. */
@@ -33,9 +35,19 @@ const employeeLeaveBalanceSchema = new Schema<IEmployeeLeaveBalance>(
       type: Number,
       required: true,
     },
+    openingDays: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     allocatedDays: {
       type: Number,
       required: true,
+      min: 0,
+    },
+    monthlyCreditedDays: {
+      type: Number,
+      default: 0,
       min: 0,
     },
     usedDays: {

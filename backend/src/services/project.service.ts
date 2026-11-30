@@ -1,10 +1,15 @@
 import { Types } from 'mongoose';
-import { Conversation, Employee, Task } from '../models/index.js';
+import { Conversation, ConversationMember, Employee, Task } from '../models/index.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { departmentRepository } from '../repositories/department.repository.js';
 import { employeeRepository } from '../repositories/employee.repository.js';
 import { projectRepository } from '../repositories/project.repository.js';
-import { emitToConversation, emitToProject, emitToUsers } from '../sockets/socket.js';
+import {
+  emitToConversation,
+  emitToProject,
+  emitToUsers,
+  removeUserFromConversationRoom,
+} from '../sockets/socket.js';
 import { AuthenticatedUser } from '../types/auth.types.js';
 import { PaginationOptions } from '../types/pagination.types.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -12,6 +17,7 @@ import { escapeRegex } from '../utils/regex.js';
 import { accessService, toIdString } from './access.service.js';
 import { RequestMeta } from './auth.service.js';
 import { cacheService } from './cache.service.js';
+import { chatService } from './chat.service.js';
 import { notificationService } from './notification.service.js';
 
 export class ProjectService {
@@ -157,7 +163,9 @@ export class ProjectService {
       budget: input.budget,
       priority: input.priority,
       status: input.status,
-      progress: input.status === 'completed' ? 100 : input.progress,
+      progress: 0,
+      completedTaskCount: 0,
+      totalTaskCount: 0,
     });
 
     await auditLogRepository.create({
@@ -210,14 +218,13 @@ export class ProjectService {
     });
 
     const updatePayload: Record<string, unknown> = { ...input };
+    // Progress is automatically derived from task completion; ignore manual overrides.
+    delete updatePayload.progress;
     if (Array.isArray(input.memberIds)) {
       updatePayload.memberIds = Array.from(new Set(input.memberIds));
     }
     if (input.teamLeaderId === null) {
       delete updatePayload.teamLeaderId;
-    }
-    if (input.status === 'completed' && input.progress === undefined) {
-      updatePayload.progress = 100;
     }
 
     await projectRepository.updateById(id, {
@@ -362,6 +369,35 @@ export class ProjectService {
     emitToProject(projectId, 'project:member:added', eventPayload);
     emitToProject(projectId, 'project:members:updated', eventPayload);
     if (conv) {
+      for (const emp of foundEmployees) {
+        if (!newlyAdded.includes(String(emp._id))) continue;
+        const uid = userMap.get(String(emp._id));
+        if (uid) {
+          await ConversationMember.findOneAndUpdate(
+            { conversationId: conv._id, userId: new Types.ObjectId(uid) },
+            {
+              $set: {
+                membershipStatus: 'active',
+                joinedAt: new Date(),
+                addedBy: new Types.ObjectId(actor.userId),
+              },
+              $unset: { leftAt: 1, removedBy: 1 },
+            },
+            { upsert: true }
+          );
+        }
+        const empName = `${emp.firstName} ${emp.lastName}`.trim();
+        await chatService.createSystemMessage(
+          String(conv._id),
+          actor.userId,
+          `${empName} was added to the group.`,
+          {
+            type: 'member_added',
+            targetUserId: uid ? new Types.ObjectId(uid) : undefined,
+            actorUserId: new Types.ObjectId(actor.userId),
+          }
+        );
+      }
       emitToConversation(String(conv._id), 'project:member:added', eventPayload);
       emitToConversation(String(conv._id), 'project:members:updated', eventPayload);
       emitToConversation(String(conv._id), 'conversation:member:updated', eventPayload);
@@ -443,6 +479,34 @@ export class ProjectService {
     emitToProject(projectId, 'project:member:removed', eventPayload);
     emitToProject(projectId, 'project:members:updated', eventPayload);
     if (conv) {
+      if (removedUserId) {
+        await ConversationMember.findOneAndUpdate(
+          { conversationId: conv._id, userId: new Types.ObjectId(removedUserId) },
+          {
+            $set: {
+              membershipStatus: 'removed',
+              leftAt: new Date(),
+              removedBy: new Types.ObjectId(actor.userId),
+            },
+          },
+          { upsert: true }
+        );
+        removeUserFromConversationRoom(removedUserId, String(conv._id));
+      }
+      const removedEmp = await employeeRepository.findById(employeeId);
+      const removedName = removedEmp
+        ? `${removedEmp.firstName} ${removedEmp.lastName}`.trim()
+        : 'A member';
+      await chatService.createSystemMessage(
+        String(conv._id),
+        actor.userId,
+        `${removedName} was removed from the group.`,
+        {
+          type: 'member_removed',
+          targetUserId: removedUserId ? new Types.ObjectId(removedUserId) : undefined,
+          actorUserId: new Types.ObjectId(actor.userId),
+        }
+      );
       emitToConversation(String(conv._id), 'project:member:removed', eventPayload);
       emitToConversation(String(conv._id), 'project:members:updated', eventPayload);
       emitToConversation(String(conv._id), 'conversation:member:updated', eventPayload);

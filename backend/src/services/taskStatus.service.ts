@@ -16,6 +16,7 @@ import { accessService, toIdString } from './access.service.js';
 import { RequestMeta } from './auth.service.js';
 import { cacheService } from './cache.service.js';
 import { NotificationInput, notificationService } from './notification.service.js';
+import { projectProgressService } from './projectProgress.service.js';
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   todo: 'To Do',
@@ -33,6 +34,8 @@ interface TaskLean {
   projectId: Types.ObjectId;
   assigneeId?: Types.ObjectId;
   reporterId?: Types.ObjectId;
+  createdBy?: Types.ObjectId;
+  assignedBy?: Types.ObjectId;
   status: TaskStatus;
 }
 
@@ -76,27 +79,31 @@ export class TaskStatusService {
     const relation = project
       ? accessService.getProjectRelation(project, employeeId)
       : { isManager: false, isTeamLeader: false, isMember: false, isParticipant: false };
-    const isAssignee = Boolean(employeeId) && toIdString(task.assigneeId) === employeeId;
-    const isReporter = Boolean(employeeId) && toIdString(task.reporterId) === employeeId;
+    const isAssigner =
+      Boolean(
+        employeeId &&
+          (toIdString(task.reporterId) === employeeId ||
+            toIdString(task.assignedBy) === employeeId)
+      ) || Boolean(task.createdBy && toIdString(task.createdBy) === user.userId);
     const isLead = relation.isManager || relation.isTeamLeader;
     const canManage = accessService.hasPermission(user, PERMISSIONS.TASK_STATUS_MANAGE);
 
-    if (!canManage && !isAssignee && !isReporter && !isLead) {
+    if (!canManage && !isAssigner && !isLead) {
       return {
         allowed: false,
-        reason: 'Only the assignee, reporter, project manager or team leader can move this task',
+        reason: 'Only the task assigner, project manager, team leader, or an authorized manager can change task status',
       };
     }
 
     if (
       toStatus === 'completed' &&
       !accessService.hasPermission(user, PERMISSIONS.TASK_STATUS_COMPLETE) &&
-      !isReporter &&
+      !isAssigner &&
       !isLead
     ) {
       return {
         allowed: false,
-        reason: 'Only the reporter, project manager or team leader can mark this task as Completed',
+        reason: 'Only the task assigner, project manager or team leader can mark this task as Completed',
       };
     }
 
@@ -216,6 +223,9 @@ export class TaskStatusService {
     });
 
     await notificationService.emitCreated(notifications);
+    await projectProgressService.recalculate(String(task.projectId), {
+      actorUserId: user.userId,
+    });
     await cacheService.invalidatePattern('ws:dashboard:*');
 
     const populated = await taskRepository.findByIdWithRelations(input.taskId);

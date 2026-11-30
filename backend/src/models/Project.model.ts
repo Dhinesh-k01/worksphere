@@ -27,6 +27,8 @@ export interface IProject extends Document {
   priority: ProjectPriority;
   status: ProjectStatus;
   progress: number;
+  completedTaskCount: number;
+  totalTaskCount: number;
   attachments: IProjectAttachment[];
   createdAt: Date;
   updatedAt: Date;
@@ -107,6 +109,16 @@ const projectSchema = new Schema<IProject>(
       type: Number,
       min: 0,
       max: 100,
+      default: 0,
+    },
+    completedTaskCount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    totalTaskCount: {
+      type: Number,
+      min: 0,
       default: 0,
     },
     attachments: {

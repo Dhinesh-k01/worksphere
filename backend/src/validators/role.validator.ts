@@ -13,7 +13,8 @@ export const createRoleSchema = z.object({
     .trim()
     .min(2)
     .max(60)
-    .regex(/^[a-z0-9_]+$/, 'Slug must contain lowercase letters, numbers, or underscores'),
+    .regex(/^[a-z0-9_]+$/, 'Slug must contain lowercase letters, numbers, or underscores')
+    .optional(),
   description: z.string().trim().max(250).optional().default(''),
   permissionIds: z.array(objectIdSchema).optional().default([]),
   menuKeys: z.array(z.string().trim().min(1)).optional().default(['dashboard']),

@@ -8,6 +8,7 @@ import departmentRoutes from './department.routes.js';
 import eodRoutes from './eod.routes.js';
 import employeeRoutes from './employee.routes.js';
 import healthRoutes from './health.routes.js';
+import hrConfigRoutes from './hrConfig.routes.js';
 import jobRoutes from './job.routes.js';
 import leaveRoutes from './leave.routes.js';
 import metaRoutes from './meta.routes.js';
@@ -42,5 +43,6 @@ router.use('/storage', storageRoutes);
 router.use('/chat', chatRoutes);
 router.use('/eod', eodRoutes);
 router.use('/settings', settingsRoutes);
+router.use('/hr-config', hrConfigRoutes);
 
 export default router;

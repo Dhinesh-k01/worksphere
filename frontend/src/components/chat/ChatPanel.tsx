@@ -649,6 +649,26 @@ const MessageBubble = ({
   const sender = message.senderId;
   const att = message.attachmentMetadata;
   const reactions = message.reactions ?? [];
+  if (message.messageType === 'system') {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', my: 1 }}>
+        <Chip
+          size="small"
+          variant="outlined"
+          label={`${message.content} · ${new Date(message.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}
+          sx={{
+            bgcolor: 'rgba(148, 163, 184, 0.12)',
+            borderColor: 'divider',
+            color: 'text.secondary',
+            fontSize: 12,
+            height: 'auto',
+            py: 0.35,
+            '& .MuiChip-label': { whiteSpace: 'normal', textAlign: 'center' },
+          }}
+        />
+      </Box>
+    );
+  }
   return (
     <Stack
       direction={mine ? 'row-reverse' : 'row'}

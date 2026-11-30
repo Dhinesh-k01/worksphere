@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -12,7 +13,6 @@ import {
   MenuItem,
   Paper,
   Select,
-  Slider,
   Stack,
   TextField,
   Typography,
@@ -31,6 +31,7 @@ import { LoadingButton } from '../../components/common/LoadingButton';
 import { StatusChip } from '../../components/common/StatusChip';
 import { useToast } from '../../components/common/ToastProvider';
 import { usePermission } from '../../hooks/usePermission';
+import { useSocketEvent } from '../../hooks/useSocketEvent';
 import { EmployeeItem, employeeService } from '../../services/employeeService';
 import {
   ProjectItem,
@@ -139,6 +140,36 @@ export const ProjectsPage = () => {
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);
+
+  useSocketEvent<{
+    projectId: string;
+    progress: number;
+    completedTaskCount: number;
+    totalTaskCount: number;
+  }>('project:progress:updated', (p) => {
+    setProjects((prev) =>
+      prev.map((proj) =>
+        proj._id === p.projectId
+          ? {
+              ...proj,
+              progress: p.progress,
+              completedTaskCount: p.completedTaskCount,
+              totalTaskCount: p.totalTaskCount,
+            }
+          : proj
+      )
+    );
+    setDetailProject((prev) =>
+      prev && prev._id === p.projectId
+        ? {
+            ...prev,
+            progress: p.progress,
+            completedTaskCount: p.completedTaskCount,
+            totalTaskCount: p.totalTaskCount,
+          }
+        : prev
+    );
+  });
 
   const openCreate = () => {
     setEditing(null);
@@ -254,20 +285,29 @@ export const ProjectsPage = () => {
     {
       id: 'progress',
       label: 'Progress',
-      render: (row) => (
-        <Box sx={{ minWidth: 120 }}>
-          <Stack direction="row" justifyContent="space-between">
-            <Typography variant="caption" fontWeight={600}>
-              {row.progress}%
-            </Typography>
-          </Stack>
-          <LinearProgress
-            variant="determinate"
-            value={row.progress}
-            sx={{ height: 6, borderRadius: 3 }}
-          />
-        </Box>
-      ),
+      render: (row) => {
+        const done = row.completedTaskCount ?? 0;
+        const total = row.totalTaskCount ?? 0;
+        const isDone = row.progress === 100 && total > 0;
+        return (
+          <Box sx={{ minWidth: 150 }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.25 }}>
+              <Typography variant="caption" fontWeight={700} color={isDone ? 'success.main' : 'text.primary'}>
+                {row.progress}%
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {total > 0 ? `${done}/${total} tasks` : 'No tasks'}
+              </Typography>
+            </Stack>
+            <LinearProgress
+              variant="determinate"
+              value={row.progress}
+              color={isDone ? 'success' : 'primary'}
+              sx={{ height: 6, borderRadius: 3 }}
+            />
+          </Box>
+        );
+      },
     },
     {
       id: 'actions',
@@ -637,24 +677,9 @@ export const ProjectsPage = () => {
                   )}
                 />
               </Stack>
-              <Controller
-                name="progress"
-                control={control}
-                render={({ field }) => (
-                  <Box>
-                    <Typography variant="body2" gutterBottom>
-                      Progress: {field.value}%
-                    </Typography>
-                    <Slider
-                      value={field.value}
-                      onChange={(_e, val) => field.onChange(val as number)}
-                      valueLabelDisplay="auto"
-                      min={0}
-                      max={100}
-                    />
-                  </Box>
-                )}
-              />
+              <Alert severity="info">
+                Project progress is automatically calculated from completed tasks ({editing ? `${editing.progress}%` : '0%'}).
+              </Alert>
             </Stack>
           </DialogContent>
           <DialogActions>
@@ -698,9 +723,28 @@ export const ProjectsPage = () => {
                   ? `${detailProject.teamLeaderId.firstName} ${detailProject.teamLeaderId.lastName}`
                   : 'Not assigned'}
               </Typography>
-              <Typography variant="body2">
-                <strong>Progress:</strong> {detailProject.progress}%
-              </Typography>
+              <Box>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
+                  <Typography variant="body2">
+                    <strong>Project Progress:</strong> {detailProject.progress}%
+                  </Typography>
+                  {detailProject.progress === 100 && (detailProject.totalTaskCount ?? 0) > 0 && (
+                    <Chip size="small" color="success" label="100% Completed" />
+                  )}
+                </Stack>
+                <LinearProgress
+                  variant="determinate"
+                  value={detailProject.progress}
+                  color={detailProject.progress === 100 && (detailProject.totalTaskCount ?? 0) > 0 ? 'success' : 'primary'}
+                  sx={{ height: 8, borderRadius: 4, mb: 0.5 }}
+                />
+                <Typography variant="caption" color="text.secondary">
+                  {detailProject.completedTaskCount ?? 0} of {detailProject.totalTaskCount ?? 0} tasks completed
+                  {(detailProject.totalTaskCount ?? 0) > 0
+                    ? ` · ${Math.max(0, (detailProject.totalTaskCount ?? 0) - (detailProject.completedTaskCount ?? 0))} remaining`
+                    : ''}
+                </Typography>
+              </Box>
               <Typography variant="body2">
                 <strong>Team Members ({detailProject.memberIds.length}):</strong>
               </Typography>

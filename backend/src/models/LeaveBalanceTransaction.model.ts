@@ -7,12 +7,15 @@ import { Document, Schema, Types, model } from 'mongoose';
  */
 export type LeaveBalanceTransactionType =
   | 'allocate'
+  | 'monthly_credit'
+  | 'annual_credit'
   | 'carry_forward'
   | 'reserve'
   | 'release'
   | 'deduct'
   | 'restore'
-  | 'adjust';
+  | 'adjust'
+  | 'expiry';
 
 export interface ILeaveBalanceTransaction extends Document {
   employeeId: Types.ObjectId;
@@ -49,7 +52,18 @@ const leaveBalanceTransactionSchema = new Schema<ILeaveBalanceTransaction>(
     leaveRequestId: { type: Schema.Types.ObjectId, ref: 'LeaveRequest' },
     type: {
       type: String,
-      enum: ['allocate', 'carry_forward', 'reserve', 'release', 'deduct', 'restore', 'adjust'],
+      enum: [
+        'allocate',
+        'monthly_credit',
+        'annual_credit',
+        'carry_forward',
+        'reserve',
+        'release',
+        'deduct',
+        'restore',
+        'adjust',
+        'expiry',
+      ],
       required: true,
     },
     unit: { type: String, enum: ['days', 'hours'], default: 'days' },

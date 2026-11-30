@@ -9,6 +9,8 @@ const LABEL_MAP: Record<string, string> = {
   projects: 'Projects',
   tasks: 'Tasks',
   attendance: 'Attendance & Leave',
+  'attendance-master': 'Attendance Master',
+  'hr-config': 'HR & Attendance Configuration',
   analytics: 'Analytics',
   'audit-logs': 'Audit Logs',
   profile: 'Profile & Settings',

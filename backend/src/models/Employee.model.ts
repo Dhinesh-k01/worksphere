@@ -82,7 +82,8 @@ const employeeSchema = new Schema<IEmployee>(
     },
     lastName: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
       trim: true,
     },
     email: {

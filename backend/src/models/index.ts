@@ -36,7 +36,18 @@ export {
   type IAttendance,
   type AttendanceStatus,
 } from './Attendance.model.js';
-export { LeaveType, type ILeaveType, type LeaveUnit } from './LeaveType.model.js';
+export {
+  LeaveType,
+  type ILeaveType,
+  type LeaveUnit,
+  type LeaveAccrualMethod,
+} from './LeaveType.model.js';
+export { Holiday, type IHoliday, type HolidayType } from './Holiday.model.js';
+export {
+  ConfigurationAuditLog,
+  type IConfigurationAuditLog,
+  type HrConfigType,
+} from './ConfigurationAuditLog.model.js';
 export {
   EmployeeLeaveBalance,
   type IEmployeeLeaveBalance,
@@ -75,7 +86,9 @@ export {
   type IMessage,
   type IMessageAttachment,
   type IMessageReaction,
+  type IMessageSystemEvent,
   type ConversationType,
+  type ConversationMembershipStatus,
   type MessageType,
   type ReactionEmoji,
 } from './Chat.model.js';
@@ -91,4 +104,5 @@ export {
   type ISchedulerRun,
   type EodReportStatus,
   type DeliveryStatus,
+  type CheckoutReminderType,
 } from './Eod.model.js';

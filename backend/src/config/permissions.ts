@@ -24,6 +24,15 @@ export const PERMISSIONS = {
   EOD_MANAGE: 'eod.manage',
   // Attendance reminders
   ATTENDANCE_REMINDER_CONFIGURE: 'attendance.reminder.configure',
+  // HR & Attendance Configuration + Attendance Master
+  HR_CONFIG_READ: 'hr.config.read',
+  HR_CONFIG_MANAGE: 'hr.config.manage',
+  LEAVE_POLICY_MANAGE: 'leave.policy.manage',
+  LEAVE_ACCRUAL_MANAGE: 'leave.accrual.manage',
+  HOLIDAY_MANAGE: 'holiday.manage',
+  ATTENDANCE_POLICY_MANAGE: 'attendance.policy.manage',
+  ATTENDANCE_MASTER_READ: 'attendance.master.read',
+  ATTENDANCE_MASTER_EXPORT: 'attendance.master.export',
 } as const;
 
 export const ADVANCED_PERMISSION_DEFINITIONS = [
@@ -42,6 +51,14 @@ export const ADVANCED_PERMISSION_DEFINITIONS = [
   { key: PERMISSIONS.EOD_RECEIVE_ALL, module: 'eod', description: 'Receive organization-wide EOD reports (Director / MD)' },
   { key: PERMISSIONS.EOD_MANAGE, module: 'eod', description: 'Retry failed EOD report deliveries' },
   { key: PERMISSIONS.ATTENDANCE_REMINDER_CONFIGURE, module: 'attendance', description: 'Configure checkout reminder and EOD automation settings' },
+  { key: PERMISSIONS.HR_CONFIG_READ, module: 'hr_config', description: 'View HR and attendance configuration' },
+  { key: PERMISSIONS.HR_CONFIG_MANAGE, module: 'hr_config', description: 'Manage company-wide HR configuration and leave year' },
+  { key: PERMISSIONS.LEAVE_POLICY_MANAGE, module: 'leave', description: 'Create and edit company leave types and policies' },
+  { key: PERMISSIONS.LEAVE_ACCRUAL_MANAGE, module: 'leave', description: 'Configure and run monthly leave accrual allocations' },
+  { key: PERMISSIONS.HOLIDAY_MANAGE, module: 'hr_config', description: 'Manage company yearly holiday calendar' },
+  { key: PERMISSIONS.ATTENDANCE_POLICY_MANAGE, module: 'attendance', description: 'Configure attendance rules, working days and weekly offs' },
+  { key: PERMISSIONS.ATTENDANCE_MASTER_READ, module: 'attendance', description: 'View monthly Attendance Master and daily summaries' },
+  { key: PERMISSIONS.ATTENDANCE_MASTER_EXPORT, module: 'attendance', description: 'Export monthly Attendance Master reports' },
 ];
 
 const P = PERMISSIONS;
@@ -55,7 +72,7 @@ const P = PERMISSIONS;
 export const ADVANCED_ROLE_GRANTS: Record<string, { permissions: string[]; menuKeys: string[] }> = {
   super_admin: {
     permissions: Object.values(P).filter((k) => k !== P.EOD_RECEIVE_ALL),
-    menuKeys: ['chat', 'eod'],
+    menuKeys: ['chat', 'eod', 'hr_config', 'attendance_master'],
   },
   hr_manager: {
     permissions: [
@@ -107,8 +124,16 @@ const LEADERSHIP_PERMISSIONS = [
   P.EOD_READ_TEAM,
   P.EOD_READ_ALL,
   P.EOD_RECEIVE_ALL,
+  P.HR_CONFIG_READ,
+  P.HR_CONFIG_MANAGE,
+  P.LEAVE_POLICY_MANAGE,
+  P.LEAVE_ACCRUAL_MANAGE,
+  P.HOLIDAY_MANAGE,
+  P.ATTENDANCE_POLICY_MANAGE,
+  P.ATTENDANCE_MASTER_READ,
+  P.ATTENDANCE_MASTER_EXPORT,
 ];
-const LEADERSHIP_MENUS = ['dashboard', 'employees', 'projects', 'tasks', 'attendance', 'leave', 'analytics', 'chat', 'eod'];
+const LEADERSHIP_MENUS = ['dashboard', 'employees', 'projects', 'tasks', 'attendance', 'attendance_master', 'leave', 'analytics', 'chat', 'eod', 'hr_config'];
 
 /** New roles; created only when missing, never overwritten. */
 export const ADVANCED_ROLE_DEFINITIONS = [
@@ -153,6 +178,30 @@ export const ADVANCED_ROLE_DEFINITIONS = [
     isSystem: true,
     permissionKeys: LEADERSHIP_PERMISSIONS,
     menuKeys: LEADERSHIP_MENUS,
+  },
+  {
+    name: 'Digital Marketing',
+    slug: 'digital_marketing',
+    description: 'Digital Marketing team: manages campaign projects/tasks, attendance, leave, chat and EOD reports',
+    isSystem: false,
+    permissionKeys: [
+      'employee.read',
+      'project.read',
+      'task.create',
+      'task.read',
+      'task.update',
+      'task.assign',
+      'attendance.checkin',
+      'attendance.read',
+      'leave.apply',
+      'leave.read',
+      P.TASK_STATUS_UPDATE,
+      P.TASK_HISTORY_READ,
+      P.CHAT_PROJECT,
+      P.CHAT_TASK,
+      P.EOD_READ,
+    ],
+    menuKeys: ['dashboard', 'projects', 'tasks', 'attendance', 'leave', 'chat', 'eod'],
   },
 ];
 

@@ -26,6 +26,8 @@ import { ChatPage } from './pages/chat/ChatPage';
 import { EodReportsPage } from './pages/eod/EodReportsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { AttendanceLeavePage } from './pages/attendance/AttendanceLeavePage';
+import { AttendanceMasterPage } from './pages/attendance/AttendanceMasterPage';
+import { HrConfigurationPage } from './pages/hr/HrConfigurationPage';
 import { AnalyticsPage } from './pages/analytics/AnalyticsPage';
 import { ProfileSettingsPage } from './pages/profile/ProfileSettingsPage';
 
@@ -86,6 +88,26 @@ export function App() {
                         element={<PermissionRoute requiredPermissions={['attendance.read']} />}
                       >
                         <Route path="/attendance" element={<AttendanceLeavePage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['attendance.master.read']} />}
+                      >
+                        <Route path="/attendance-master" element={<AttendanceMasterPage />} />
+                      </Route>
+                      <Route
+                        element={
+                          <PermissionRoute
+                            requiredAny={[
+                              'hr.config.read',
+                              'hr.config.manage',
+                              'leave.policy.manage',
+                              'holiday.manage',
+                              'attendance.policy.manage',
+                            ]}
+                          />
+                        }
+                      >
+                        <Route path="/hr-config" element={<HrConfigurationPage />} />
                       </Route>
                       <Route
                         element={<PermissionRoute requiredPermissions={['reports.read']} />}

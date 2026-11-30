@@ -83,3 +83,74 @@ export const playNotificationSound = (options: { enabled: boolean; key?: string 
 };
 
 export const isSoundUnlocked = () => unlocked;
+
+let activeReminderTimer: number | null = null;
+let activeReminderTimeout: number | null = null;
+
+const playSingleAlarmChime = () => {
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => undefined);
+  }
+  if (ctx.state !== 'running') return;
+  try {
+    const t = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+    gain.connect(ctx.destination);
+    [784, 987.77, 1174.66].forEach((freq, i) => {
+      const osc = ctx!.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + i * 0.14);
+      osc.connect(gain);
+      osc.start(t + i * 0.14);
+      osc.stop(t + 0.65);
+    });
+  } catch {
+    // Playback not permitted
+  }
+};
+
+export const stopContinuousReminderSound = () => {
+  if (activeReminderTimer !== null) {
+    window.clearInterval(activeReminderTimer);
+    activeReminderTimer = null;
+  }
+  if (activeReminderTimeout !== null) {
+    window.clearTimeout(activeReminderTimeout);
+    activeReminderTimeout = null;
+  }
+};
+
+/**
+ * Plays a continuous checkout reminder chime for 30 seconds (default) or until
+ * stopContinuousReminderSound() is called manually by the user.
+ */
+export const startContinuousReminderSound = (options: {
+  enabled: boolean;
+  durationMs?: number;
+  onStopped?: () => void;
+}) => {
+  stopContinuousReminderSound();
+  if (!options.enabled || typeof window === 'undefined') {
+    options.onStopped?.();
+    return;
+  }
+  const Ctor = getCtor();
+  if (!ctx && Ctor) {
+    try {
+      ctx = new Ctor();
+    } catch {
+      // ignore
+    }
+  }
+  playSingleAlarmChime();
+  activeReminderTimer = window.setInterval(playSingleAlarmChime, 2000);
+  const duration = options.durationMs ?? 30_000;
+  activeReminderTimeout = window.setTimeout(() => {
+    stopContinuousReminderSound();
+    options.onStopped?.();
+  }, duration);
+};

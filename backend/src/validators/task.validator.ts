@@ -23,6 +23,7 @@ export const updateTaskSchema = z.object({
   title: z.string().trim().min(2).max(160).optional(),
   description: z.string().trim().max(2000).optional(),
   assigneeId: objectIdSchema.optional().nullable(),
+  assignedBy: objectIdSchema.optional().nullable(),
   taskManagerId: objectIdSchema.optional().nullable(),
   collaboratorIds: z.array(objectIdSchema).optional(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),

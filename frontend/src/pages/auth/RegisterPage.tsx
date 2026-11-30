@@ -24,7 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 
 const registerSchema = z.object({
   firstName: z.string().trim().min(2, 'First name must be at least 2 characters').max(50),
-  lastName: z.string().trim().min(1, 'Last name is required').max(50),
+  lastName: z.string().trim().max(50),
   email: z.string().trim().email('Please enter a valid email address'),
   password: z
     .string()
@@ -127,9 +127,8 @@ export const RegisterPage = () => {
                   helperText={errors.firstName?.message}
                 />
                 <TextField
-                  label="Last Name"
+                  label="Last Name (Optional)"
                   fullWidth
-                  required
                   {...register('lastName')}
                   error={Boolean(errors.lastName)}
                   helperText={errors.lastName?.message}
