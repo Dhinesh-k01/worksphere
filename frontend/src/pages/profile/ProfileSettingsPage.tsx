@@ -2,22 +2,31 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Avatar,
   Box,
+  Button,
   Chip,
   Divider,
+  FormControlLabel,
   Paper,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
+import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import { AxiosError } from 'axios';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { AttendanceSummary } from '../../components/attendance/AttendanceSummary';
 import { LoadingButton } from '../../components/common/LoadingButton';
+import { EmployeeLeaveSection } from '../../components/leave/EmployeeLeaveSection';
+import { usePermission } from '../../hooks/usePermission';
+import { isSoundUnlocked, playNotificationSound } from '../../utils/notificationSound';
 import { useToast } from '../../components/common/ToastProvider';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/authService';
-import { useAppDispatch } from '../../store/hooks';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { updateProfileUser } from '../../store/slices/authSlice';
+import { setSoundEnabled } from '../../store/slices/notificationSlice';
 import {
   changePasswordFormSchema,
   profileFormSchema,
@@ -29,7 +38,9 @@ type PasswordValues = z.infer<typeof changePasswordFormSchema>;
 export const ProfileSettingsPage = () => {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
-  const { showSuccess, showError } = useToast();
+  const { showSuccess, showError, showInfo } = useToast();
+  const { hasPermission } = usePermission();
+  const soundEnabled = useAppSelector((s) => s.notifications.soundEnabled);
 
   const profileForm = useForm<ProfileValues>({
     resolver: zodResolver(profileFormSchema),
@@ -85,7 +96,7 @@ export const ProfileSettingsPage = () => {
           Profile &amp; Settings
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Manage your personal details, role summary, and account security.
+          Manage your personal details, leave balance, attendance, notifications and account security.
         </Typography>
       </Box>
 
@@ -174,6 +185,58 @@ export const ProfileSettingsPage = () => {
               </Box>
             </Stack>
           </Box>
+        </Paper>
+
+        {user?.employeeId && hasPermission('leave.read') && (
+          <Paper variant="outlined" sx={{ p: 3, borderRadius: 2.5 }}>
+            <EmployeeLeaveSection
+              employeeId={user.employeeId}
+              canAdjust={hasPermission('leave.balance.manage')}
+              compact
+            />
+          </Paper>
+        )}
+
+        {user?.employeeId && hasPermission('attendance.read') && (
+          <Paper variant="outlined" sx={{ p: 3, borderRadius: 2.5 }}>
+            <AttendanceSummary employeeId={user.employeeId} />
+          </Paper>
+        )}
+
+        <Paper variant="outlined" sx={{ p: 3, borderRadius: 2.5 }}>
+          <Typography variant="subtitle1" gutterBottom>
+            Notification Preferences
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            A short, quiet chime plays for new task assignments and checkout reminders while WorkSphere is open.
+            Browsers only allow sound after you have interacted with the page, and nothing can play when the
+            browser is closed — those notifications wait for you in the notification center.
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={soundEnabled}
+                  onChange={(e) => dispatch(setSoundEnabled(e.target.checked))}
+                />
+              }
+              label={soundEnabled ? 'Notification sound on' : 'Muted'}
+            />
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<VolumeUpOutlinedIcon />}
+              disabled={!soundEnabled}
+              onClick={() => {
+                if (!isSoundUnlocked()) {
+                  showInfo('Sound is enabled after your first click on the page. Try again.');
+                }
+                playNotificationSound({ enabled: soundEnabled, key: `test-${Date.now()}` });
+              }}
+            >
+              Test sound
+            </Button>
+          </Stack>
         </Paper>
 
         <Paper variant="outlined" sx={{ p: 3, borderRadius: 2.5 }}>

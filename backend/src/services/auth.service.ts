@@ -256,7 +256,11 @@ export class AuthService {
       throw new ApiError(400, 'Invalid or expired password reset token');
     }
 
+    if (newPassword === env.defaultUserPassword) {
+      throw new ApiError(400, 'Choose a password other than the default password');
+    }
     userDoc.passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    userDoc.mustChangePassword = false;
     userDoc.passwordResetTokenHash = undefined;
     userDoc.passwordResetExpiresAt = undefined;
     await userDoc.save();
@@ -318,8 +322,15 @@ export class AuthService {
     if (!isMatch) {
       throw new ApiError(400, 'Current password is incorrect');
     }
+    if (input.newPassword === input.currentPassword) {
+      throw new ApiError(400, 'New password must be different from your current password');
+    }
+    if (input.newPassword === env.defaultUserPassword) {
+      throw new ApiError(400, 'Choose a password other than the default password');
+    }
 
     userDoc.passwordHash = await bcrypt.hash(input.newPassword, BCRYPT_ROUNDS);
+    userDoc.mustChangePassword = false;
     await userDoc.save();
 
     await auditLogRepository.create({

@@ -6,9 +6,15 @@ export const QUEUE_NAMES = {
   BULK_IMPORT: 'ws-bulk-import',
   REPORTS: 'ws-reports',
   NOTIFICATIONS: 'ws-notifications',
+  EOD: 'ws-eod-reports',
+  SCHEDULER: 'ws-scheduler',
 } as const;
 
+export const SCHEDULER_TICK_ID = 'ws-minute-tick';
+
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
+
+export const isQueueAvailable = (): boolean => Boolean(env.redisUrl);
 
 export const getBullConnection = (): ConnectionOptions | null => {
   if (!env.redisUrl) return null;
@@ -95,6 +101,42 @@ export const enqueueNotificationDelivery = async (payload: {
 }) => {
   const queue = getOrCreateQueue(QUEUE_NAMES.NOTIFICATIONS);
   return queue.add('notification_delivery', payload);
+};
+
+/**
+ * EOD generation/delivery job. The attempt number is part of the job id so a
+ * manual retry is not de-duplicated against the completed original.
+ */
+export const enqueueEodReport = async (reportId: string, attempt = 0) => {
+  const queue = getOrCreateQueue(QUEUE_NAMES.EOD);
+  return queue.add(
+    'eod_generate',
+    { reportId },
+    {
+      jobId: `eod-${reportId}-${attempt}`,
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 5000 },
+    }
+  );
+};
+
+/**
+ * Minute-level scheduler tick (idempotent). Each tick evaluates the configured
+ * checkout reminder / EOD automation times in the organization timezone, so
+ * configuration changes apply without re-registering cron jobs, and missed
+ * runs after a restart are caught up on the next tick.
+ */
+export const ensureSchedulerTick = async () => {
+  const queue = getOrCreateQueue(QUEUE_NAMES.SCHEDULER);
+  return queue.upsertJobScheduler(
+    SCHEDULER_TICK_ID,
+    { every: 60_000 },
+    {
+      name: 'scheduler_tick',
+      data: {},
+      opts: { attempts: 1, removeOnComplete: { count: 50 }, removeOnFail: { count: 50 } },
+    }
+  );
 };
 
 export const getJobStatus = async (queueName: QueueName, jobId: string) => {

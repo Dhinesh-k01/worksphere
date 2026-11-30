@@ -1,6 +1,14 @@
+import { Types } from 'mongoose';
 import request from 'supertest';
 import app from '../app.js';
-import { Department, Employee, Project, Task, TaskComment } from '../models/index.js';
+import {
+  Department,
+  Employee,
+  Project,
+  Task,
+  TaskComment,
+  TaskStatusHistory,
+} from '../models/index.js';
 import { loginAsAdmin, setupTestDb, teardownTestDb } from './helpers/testSetup.js';
 
 describe('Project & Task API Integration Tests', () => {
@@ -37,6 +45,8 @@ describe('Project & Task API Integration Tests', () => {
   afterAll(async () => {
     if (taskId) {
       await TaskComment.deleteMany({ taskId });
+      // History is append-only in the app; tests clean up via the raw collection.
+      await TaskStatusHistory.collection.deleteMany({ taskId: new Types.ObjectId(taskId) });
       await Task.deleteOne({ _id: taskId });
     }
     if (projectId) await Project.deleteOne({ _id: projectId });
@@ -89,7 +99,7 @@ describe('Project & Task API Integration Tests', () => {
     const statusRes = await request(app)
       .patch(`/api/v1/tasks/${taskId}/status`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: 'completed' });
+      .send({ status: 'completed', reason: 'Verified in Jest integration test' });
     expect(statusRes.status).toBe(200);
     expect(statusRes.body.data.status).toBe('completed');
 

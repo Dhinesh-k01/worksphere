@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   AppBar,
   Avatar,
@@ -36,8 +36,11 @@ import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
+import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined';
 import CircularProgress from '@mui/material/CircularProgress';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { CheckoutReminderDialog } from '../components/attendance/CheckoutReminderDialog';
 import { AppBreadcrumbs } from '../components/common/AppBreadcrumbs';
 import { useToast } from '../components/common/ToastProvider';
 import { useAuth } from '../context/AuthContext';
@@ -46,19 +49,43 @@ import {
   NotificationItem,
   notificationService,
 } from '../services/notificationAuditService';
+import { attendanceLeaveService } from '../services/attendanceLeaveService';
+import { chatService } from '../services/chatService';
 import { connectSocket, disconnectSocket } from '../services/socket';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
+import {
+  bumpAttendanceVersion,
+  dismissCheckoutReminder,
+  incrementChatUnread,
+  resetNotifications,
+  setChatUnread,
+  setUnreadCount,
+  showCheckoutReminder,
+} from '../store/slices/notificationSlice';
 import { setMobileDrawerOpen, toggleMobileDrawer } from '../store/slices/uiSlice';
+import { initNotificationSound, playNotificationSound } from '../utils/notificationSound';
 
 const DRAWER_WIDTH = 256;
 
-const navItems = [
+interface NavItem {
+  label: string;
+  path: string;
+  icon: ReactNode;
+  menuKey: string;
+  permission?: string;
+  anyPermissions?: string[];
+  ready: boolean;
+}
+
+const navItems: NavItem[] = [
   { label: 'Dashboard', path: '/', icon: <DashboardOutlinedIcon fontSize="small" />, menuKey: 'dashboard', ready: true },
   { label: 'Employees', path: '/employees', icon: <PeopleOutlineIcon fontSize="small" />, menuKey: 'employees', permission: 'employee.read', ready: true },
   { label: 'Departments', path: '/departments', icon: <ApartmentOutlinedIcon fontSize="small" />, menuKey: 'departments', permission: 'department.read', ready: true },
   { label: 'Projects', path: '/projects', icon: <FolderOutlinedIcon fontSize="small" />, menuKey: 'projects', permission: 'project.read', ready: true },
   { label: 'Tasks', path: '/tasks', icon: <TaskAltOutlinedIcon fontSize="small" />, menuKey: 'tasks', permission: 'task.read', ready: true },
   { label: 'Attendance & Leave', path: '/attendance', icon: <EventAvailableOutlinedIcon fontSize="small" />, menuKey: 'attendance', permission: 'attendance.read', ready: true },
+  { label: 'Team Chat', path: '/chat', icon: <ForumOutlinedIcon fontSize="small" />, menuKey: 'chat', anyPermissions: ['chat.project', 'chat.task'], ready: true },
+  { label: 'EOD Reports', path: '/eod-reports', icon: <SummarizeOutlinedIcon fontSize="small" />, menuKey: 'eod', anyPermissions: ['eod.read', 'eod.read.team', 'eod.read.all'], ready: true },
   { label: 'Analytics', path: '/analytics', icon: <AssessmentOutlinedIcon fontSize="small" />, menuKey: 'analytics', permission: 'reports.read', ready: true },
   { label: 'Roles & Permissions', path: '/roles', icon: <AdminPanelSettingsOutlinedIcon fontSize="small" />, menuKey: 'roles', permission: 'roles.manage', ready: true },
   { label: 'Audit Logs', path: '/audit-logs', icon: <HistoryOutlinedIcon fontSize="small" />, menuKey: 'audit', permission: 'audit.read', ready: true },
@@ -71,14 +98,17 @@ export const MainLayout = () => {
   const mobileOpen = useAppSelector((state) => state.ui.mobileDrawerOpen);
   const [profileAnchor, setProfileAnchor] = useState<HTMLElement | null>(null);
   const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const unreadCount = useAppSelector((state) => state.notifications.unreadCount);
+  const chatUnread = useAppSelector((state) => state.notifications.chatUnread);
+  const soundEnabled = useAppSelector((state) => state.notifications.soundEnabled);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loadingNotifs, setLoadingNotifs] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuth();
-  const { showInfo, showSuccess } = useToast();
-  const { hasMenuKey, hasPermission } = usePermission();
+  const { showSuccess, showActionToast, showInfo } = useToast();
+  const { hasMenuKey, hasPermission, hasAnyPermission } = usePermission();
+  const canChat = hasAnyPermission(['chat.project', 'chat.task']);
 
   const loadNotifications = useCallback(async () => {
     if (!user) return;
@@ -88,18 +118,63 @@ export const MainLayout = () => {
         notificationService.getUnreadCount(),
         notificationService.list({ page: 1, limit: 8 }),
       ]);
-      setUnreadCount(count);
+      dispatch(setUnreadCount(count));
       setNotifications(list.items);
     } catch {
       // ignore
     } finally {
       setLoadingNotifs(false);
     }
-  }, [user]);
+  }, [user, dispatch]);
+
+  const loadChatUnread = useCallback(async () => {
+    if (!user || !canChat) return;
+    try {
+      dispatch(setChatUnread(await chatService.getUnreadCount()));
+    } catch {
+      // ignore
+    }
+  }, [user, canChat, dispatch]);
 
   useEffect(() => {
     void loadNotifications();
-  }, [loadNotifications]);
+    void loadChatUnread();
+  }, [loadNotifications, loadChatUnread]);
+
+  useEffect(() => {
+    initNotificationSound();
+  }, []);
+
+  // Offline case: a checkout reminder sent while the user was away is shown
+  // after login, but only if they are still checked in.
+  useEffect(() => {
+    if (!user || !hasPermission('attendance.checkin')) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [res, today] = await Promise.all([
+          notificationService.list({ page: 1, limit: 1, type: 'checkout_reminder', unreadOnly: 'true' }),
+          attendanceLeaveService.getTodayAttendance(),
+        ]);
+        const reminder = res.items[0];
+        if (cancelled || !reminder || !today || today.checkOutAt) return;
+        const meta = (reminder.metadata ?? {}) as { dateKey?: string; checkInAt?: string };
+        if (meta.dateKey && meta.dateKey !== today.dateKey) return;
+        dispatch(
+          showCheckoutReminder({
+            notificationId: reminder._id,
+            dateKey: meta.dateKey ?? today.dateKey,
+            checkInAt: today.checkInAt,
+          })
+        );
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, hasPermission, dispatch]);
 
   useEffect(() => {
     if (!user) {
@@ -111,22 +186,92 @@ export const MainLayout = () => {
     if (!socket) return;
 
     const handleNewNotification = (notif: NotificationItem) => {
-      setNotifications((prev) => [notif, ...prev].slice(0, 8));
-      showInfo(`${notif.title}: ${notif.message}`);
+      setNotifications((prev) => [notif, ...prev.filter((n) => n._id !== notif._id)].slice(0, 8));
+      const meta = (notif.metadata ?? {}) as {
+        playSound?: boolean;
+        projectName?: string;
+        assignedByName?: string;
+        dueDateLabel?: string;
+        priority?: string;
+      };
+      if (notif.type === 'checkout_reminder') return; // shown as a dialog instead
+      if (meta.playSound || notif.type === 'task_assigned') {
+        playNotificationSound({ enabled: soundEnabled, key: notif._id });
+      }
+      const detail =
+        notif.type === 'task_assigned'
+          ? `${notif.message} ${meta.projectName ? `Project: ${meta.projectName}. ` : ''}${meta.assignedByName ? `Assigned by ${meta.assignedByName}. ` : ''}${meta.priority ? `Priority: ${meta.priority}. ` : ''}${meta.dueDateLabel ? `Due: ${meta.dueDateLabel}.` : ''}`
+          : notif.message;
+      const text = `${notif.title}: ${detail}`;
+      if (notif.actionUrl) {
+        showActionToast(text, {
+          actionLabel: notif.actionLabel ?? 'View',
+          onAction: () => {
+            void notificationService.markAsRead(notif._id).catch(() => undefined);
+            navigate(notif.actionUrl!);
+          },
+        });
+      } else {
+        showInfo(text);
+      }
     };
 
     const handleUnreadCount = (payload: { unreadCount: number }) => {
-      setUnreadCount(payload.unreadCount);
+      dispatch(setUnreadCount(payload.unreadCount));
+    };
+
+    const handleChatActivity = (payload: { title: string; senderName: string; preview: string; conversationId: string }) => {
+      dispatch(incrementChatUnread());
+      if (!window.location.pathname.startsWith('/chat')) {
+        showActionToast(`${payload.senderName} in ${payload.title}: ${payload.preview}`, {
+          actionLabel: 'Open',
+          onAction: () => navigate(`/chat?c=${payload.conversationId}`),
+        });
+      }
+    };
+
+    const handleChatUnread = (payload: { totalUnread: number }) => {
+      dispatch(setChatUnread(payload.totalUnread));
+    };
+
+    const handleCheckoutReminder = (payload: {
+      notificationId: string;
+      dateKey: string;
+      checkInAt?: string;
+    }) => {
+      dispatch(showCheckoutReminder(payload));
+      playNotificationSound({ enabled: soundEnabled, key: `checkout-${payload.dateKey}` });
+    };
+
+    const handleAttendanceUpdated = (record: { checkOutAt?: string }) => {
+      dispatch(bumpAttendanceVersion());
+      if (record.checkOutAt) dispatch(dismissCheckoutReminder());
+    };
+
+    // After a reconnect, resynchronise counters that may have changed offline.
+    const handleReconnect = () => {
+      void loadNotifications();
+      void loadChatUnread();
     };
 
     socket.on('notification:new', handleNewNotification);
     socket.on('notification:count', handleUnreadCount);
+    socket.on('chat:activity', handleChatActivity);
+    socket.on('chat:unread', handleChatUnread);
+    socket.on('attendance:checkout_reminder', handleCheckoutReminder);
+    socket.on('attendance:updated', handleAttendanceUpdated);
+    socket.io.on('reconnect', handleReconnect);
 
     return () => {
       socket.off('notification:new', handleNewNotification);
       socket.off('notification:count', handleUnreadCount);
+      socket.off('chat:activity', handleChatActivity);
+      socket.off('chat:unread', handleChatUnread);
+      socket.off('attendance:checkout_reminder', handleCheckoutReminder);
+      socket.off('attendance:updated', handleAttendanceUpdated);
+      socket.io.off('reconnect', handleReconnect);
     };
-  }, [user, showInfo]);
+  }, [user, soundEnabled, showActionToast, showInfo, navigate, dispatch, loadNotifications, loadChatUnread]);
 
   const handleMarkAllRead = async () => {
     await notificationService.markAllAsRead();
@@ -134,19 +279,25 @@ export const MainLayout = () => {
     await loadNotifications();
   };
 
-  const handleMarkOneRead = async (id: string) => {
-    await notificationService.markAsRead(id);
+  const handleOpenNotification = async (n: NotificationItem) => {
+    if (!n.isRead) {
+      await notificationService.markAsRead(n._id).catch(() => undefined);
+    }
+    setNotifAnchor(null);
+    if (n.actionUrl) navigate(n.actionUrl);
     await loadNotifications();
   };
 
   const visibleNavItems = navItems.filter((item) => {
     if (item.permission && !hasPermission(item.permission)) return false;
+    if (item.anyPermissions && !hasAnyPermission(item.anyPermissions)) return false;
     return hasMenuKey(item.menuKey);
   });
 
   const handleLogout = async () => {
     setProfileAnchor(null);
     disconnectSocket();
+    dispatch(resetNotifications());
     await logout();
     navigate('/login', { replace: true });
   };
@@ -209,7 +360,15 @@ export const MainLayout = () => {
                   },
                 }}
               >
-                <ListItemIcon sx={{ minWidth: 36 }}>{item.icon}</ListItemIcon>
+                <ListItemIcon sx={{ minWidth: 36 }}>
+                  {item.path === '/chat' ? (
+                    <Badge color="primary" badgeContent={chatUnread} max={99}>
+                      {item.icon}
+                    </Badge>
+                  ) : (
+                    item.icon
+                  )}
+                </ListItemIcon>
                 <ListItemText
                   primary={item.label}
                   primaryTypographyProps={{ fontSize: 14, fontWeight: isActive ? 600 : 500 }}
@@ -343,22 +502,46 @@ export const MainLayout = () => {
                   divider
                   sx={{ bgcolor: n.isRead ? 'transparent' : 'rgba(30, 64, 175, 0.04)' }}
                 >
-                  <ListItemButton onClick={() => !n.isRead && handleMarkOneRead(n._id)}>
+                  <ListItemButton onClick={() => void handleOpenNotification(n)}>
                     <ListItemText
                       primary={
                         <Typography variant="body2" fontWeight={n.isRead ? 400 : 600}>
                           {n.title}
                         </Typography>
                       }
-                      secondary={n.message}
+                      secondary={
+                        <>
+                          <Typography component="span" variant="caption" color="text.secondary" display="block">
+                            {n.message}
+                          </Typography>
+                          <Typography component="span" variant="caption" color="text.disabled">
+                            {new Date(n.createdAt).toLocaleString()}
+                            {n.actionLabel ? ` · ${n.actionLabel}` : ''}
+                          </Typography>
+                        </>
+                      }
                     />
                   </ListItemButton>
                 </ListItem>
               ))}
             </List>
           )}
+          <Divider sx={{ mt: 1 }} />
+          <Button
+            fullWidth
+            size="small"
+            sx={{ mt: 1 }}
+            onClick={() => {
+              setNotifAnchor(null);
+              navigate('/notifications');
+            }}
+          >
+            View all notifications
+          </Button>
         </Box>
       </Popover>
+
+      <CheckoutReminderDialog />
 
       <Menu
         anchorEl={profileAnchor}

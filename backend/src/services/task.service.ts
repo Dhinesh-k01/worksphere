@@ -1,3 +1,4 @@
+import { Project, TaskStatus } from '../models/index.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { employeeRepository } from '../repositories/employee.repository.js';
 import { projectRepository } from '../repositories/project.repository.js';
@@ -9,8 +10,21 @@ import { notificationService } from './notification.service.js';
 import { AuthenticatedUser } from '../types/auth.types.js';
 import { PaginationOptions } from '../types/pagination.types.js';
 import { ApiError } from '../utils/ApiError.js';
+import { escapeRegex } from '../utils/regex.js';
+import { accessService } from './access.service.js';
 import { RequestMeta } from './auth.service.js';
 import { cacheService } from './cache.service.js';
+import { taskStatusService } from './taskStatus.service.js';
+
+const formatDueDate = (date?: Date | null) =>
+  date
+    ? new Date(date).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+    : 'No deadline';
 
 export class TaskService {
   private async validateTaskReferences(
@@ -47,7 +61,16 @@ export class TaskService {
     );
   }
 
+  private async getAccessibleTaskOrThrow(user: AuthenticatedUser, id: string) {
+    const task = await taskRepository.findById(id);
+    if (!task || !(await accessService.canAccessTask(user, task as never))) {
+      throw new ApiError(404, 'Task not found');
+    }
+    return task;
+  }
+
   async listTasks(
+    user: AuthenticatedUser,
     pagination: PaginationOptions,
     filters: {
       projectId?: string;
@@ -60,6 +83,7 @@ export class TaskService {
     }
   ) {
     const query: Record<string, unknown> = {};
+    const and: Record<string, unknown>[] = [];
     if (filters.projectId) query.projectId = filters.projectId;
     if (filters.assigneeId) query.assigneeId = filters.assigneeId;
     if (filters.status) query.status = filters.status;
@@ -74,15 +98,23 @@ export class TaskService {
       query.dueDate = dueRange;
     }
     if (pagination.search) {
-      query.$or = [
-        { title: { $regex: pagination.search, $options: 'i' } },
-        { description: { $regex: pagination.search, $options: 'i' } },
-      ];
+      const pattern = escapeRegex(pagination.search);
+      and.push({
+        $or: [
+          { title: { $regex: pattern, $options: 'i' } },
+          { description: { $regex: pattern, $options: 'i' } },
+        ],
+      });
     }
+    // Employees only see tasks of projects they participate in, or tasks they own.
+    const scope = await accessService.buildTaskScopeFilter(user);
+    if (scope) and.push(scope);
+    if (and.length > 0) query.$and = and;
     return taskRepository.findPaginatedWithRelations(query, pagination);
   }
 
-  async getTaskById(id: string) {
+  async getTaskById(user: AuthenticatedUser, id: string) {
+    await this.getAccessibleTaskOrThrow(user, id);
     const task = await taskRepository.findByIdWithRelations(id);
     if (!task) {
       throw new ApiError(404, 'Task not found');
@@ -94,6 +126,44 @@ export class TaskService {
     return { ...task, comments, attachments };
   }
 
+  private async notifyAssignment(
+    task: { _id: unknown; title: string; priority: string; dueDate?: Date | null },
+    projectId: string,
+    assigneeEmployeeId: string,
+    actor: AuthenticatedUser
+  ) {
+    const [userMap, project] = await Promise.all([
+      accessService.employeeIdsToUserIds([assigneeEmployeeId]),
+      Project.findById(projectId, { name: 1, code: 1 }).lean(),
+    ]);
+    const recipientUserId = userMap.get(assigneeEmployeeId);
+    if (!recipientUserId || recipientUserId === actor.userId) return;
+
+    const taskId = String(task._id);
+    await notificationService.notifyUser({
+      recipientUserId,
+      title: 'New Task Assigned',
+      message: `You have been assigned a new task: ${task.title}.`,
+      type: 'task_assigned',
+      entityType: 'Task',
+      entityId: taskId,
+      actionUrl: `/tasks/${taskId}`,
+      actionLabel: 'View Task',
+      metadata: {
+        taskTitle: task.title,
+        projectId,
+        projectName: project?.name ?? '',
+        projectCode: project?.code ?? '',
+        assignedByUserId: actor.userId,
+        assignedByName: `${actor.firstName} ${actor.lastName}`.trim(),
+        priority: task.priority,
+        dueDate: task.dueDate ?? null,
+        dueDateLabel: formatDueDate(task.dueDate),
+        playSound: true,
+      },
+    });
+  }
+
   async createTask(
     input: {
       title: string;
@@ -102,7 +172,7 @@ export class TaskService {
       assigneeId?: string | null;
       reporterId?: string;
       priority: 'low' | 'medium' | 'high' | 'urgent';
-      status: 'todo' | 'in_progress' | 'in_review' | 'completed';
+      status: TaskStatus;
       dueDate?: Date | null;
       estimatedHours?: number;
       tags: string[];
@@ -111,6 +181,14 @@ export class TaskService {
     meta: RequestMeta
   ) {
     await this.validateTaskReferences(input.projectId, input.assigneeId);
+    const project = await Project.findById(input.projectId, {
+      managerId: 1,
+      teamLeaderId: 1,
+      memberIds: 1,
+    }).lean();
+    if (!(await accessService.canAccessProject(actor, project))) {
+      throw new ApiError(403, 'You can only create tasks in projects you belong to');
+    }
     const reporterId = await this.resolveActorEmployeeId(actor, input.reporterId);
 
     const created = await taskRepository.create({
@@ -127,6 +205,12 @@ export class TaskService {
       tags: input.tags,
     });
 
+    await taskStatusService.recordInitialStatus(
+      { _id: created._id as never, projectId: created.projectId, status: input.status },
+      actor,
+      await accessService.resolveEmployeeId(actor)
+    );
+
     await auditLogRepository.create({
       actorUserId: actor.userId as unknown as never,
       action: 'task.create',
@@ -138,33 +222,41 @@ export class TaskService {
     });
 
     if (input.assigneeId) {
-      const assigneeEmp = await employeeRepository.findById(input.assigneeId);
-      if (assigneeEmp?.userId) {
-        await notificationService.notifyUser({
-          recipientUserId: String(assigneeEmp.userId),
-          title: 'New Task Assigned',
-          message: `You have been assigned to "${input.title}".`,
-          type: 'task_assigned',
-          entityType: 'Task',
-          entityId: String(created._id),
-        });
-      }
+      await this.notifyAssignment(
+        {
+          _id: created._id,
+          title: input.title,
+          priority: input.priority,
+          dueDate: input.dueDate,
+        },
+        input.projectId,
+        input.assigneeId,
+        actor
+      );
     }
 
     await cacheService.invalidatePattern('ws:dashboard:*');
-    return taskRepository.findByIdWithRelations(String(created._id));
+    const populated = await taskRepository.findByIdWithRelations(String(created._id));
+    if (populated) emitToProject(input.projectId, 'task:created', populated);
+    return populated;
   }
 
   async updateTask(
     id: string,
     input: Record<string, unknown>,
-    actorUserId: string,
+    actor: AuthenticatedUser,
     meta: RequestMeta
   ) {
-    const existing = await taskRepository.findById(id);
-    if (!existing) {
-      throw new ApiError(404, 'Task not found');
+    if (input.status !== undefined) {
+      // Status changes must go through the transition service so a reason and
+      // a permanent history record are always captured.
+      throw new ApiError(
+        400,
+        'Task status cannot be changed here. Use PATCH /tasks/:id/status with a reason.'
+      );
     }
+
+    const existing = await this.getAccessibleTaskOrThrow(actor, id);
 
     await this.validateTaskReferences(
       undefined,
@@ -172,16 +264,10 @@ export class TaskService {
     );
 
     const updatePayload: Record<string, unknown> = { ...input };
-    if (input.status === 'completed' && existing.status !== 'completed') {
-      updatePayload.completedAt = new Date();
-    } else if (input.status && input.status !== 'completed') {
-      updatePayload.completedAt = null;
-    }
-
     await taskRepository.updateById(id, { $set: updatePayload });
 
     await auditLogRepository.create({
-      actorUserId: actorUserId as unknown as never,
+      actorUserId: actor.userId as unknown as never,
       action: 'task.update',
       entityType: 'Task',
       entityId: id as unknown as never,
@@ -190,14 +276,29 @@ export class TaskService {
       userAgent: meta.userAgent,
     });
 
+    const newAssignee = input.assigneeId as string | null | undefined;
+    const previousAssignee = existing.assigneeId ? String(existing.assigneeId) : undefined;
+    if (newAssignee && newAssignee !== previousAssignee) {
+      await this.notifyAssignment(
+        {
+          _id: existing._id,
+          title: (input.title as string | undefined) ?? (existing.title as string),
+          priority: (input.priority as string | undefined) ?? (existing.priority as string),
+          dueDate:
+            input.dueDate !== undefined
+              ? (input.dueDate as Date | null)
+              : (existing.dueDate as Date | undefined),
+        },
+        String(existing.projectId),
+        newAssignee,
+        actor
+      );
+    }
+
     await cacheService.invalidatePattern('ws:dashboard:*');
     const populated = await taskRepository.findByIdWithRelations(id);
     if (populated) {
-      const projId =
-        typeof existing.projectId === 'object'
-          ? String(existing.projectId)
-          : String(existing.projectId);
-      emitToProject(projId, 'task:updated', populated);
+      emitToProject(String(existing.projectId), 'task:updated', populated);
     }
     return populated;
   }
@@ -208,10 +309,7 @@ export class TaskService {
     actor: AuthenticatedUser,
     meta: RequestMeta
   ) {
-    const task = await taskRepository.findById(taskId);
-    if (!task) {
-      throw new ApiError(404, 'Task not found');
-    }
+    await this.getAccessibleTaskOrThrow(actor, taskId);
     const authorId = await this.resolveActorEmployeeId(actor);
 
     const created = await taskCommentRepository.create({
@@ -246,10 +344,7 @@ export class TaskService {
     actor: AuthenticatedUser,
     meta: RequestMeta
   ) {
-    const task = await taskRepository.findById(taskId);
-    if (!task) {
-      throw new ApiError(404, 'Task not found');
-    }
+    await this.getAccessibleTaskOrThrow(actor, taskId);
     const uploadedBy = await this.resolveActorEmployeeId(actor);
 
     const created = await taskAttachmentRepository.create({

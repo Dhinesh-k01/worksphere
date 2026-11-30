@@ -1,7 +1,9 @@
 import { Job, Worker } from 'bullmq';
 import { Employee, Notification } from '../models/index.js';
 import { cacheService } from '../services/cache.service.js';
+import { eodService } from '../services/eod.service.js';
 import { reportService } from '../services/report.service.js';
+import { schedulerService } from '../services/scheduler.service.js';
 import { BulkEmployeeRow, getBullConnection, QUEUE_NAMES } from './queues.js';
 
 const workers: Worker[] = [];
@@ -84,14 +86,26 @@ export const startWorkers = (): void => {
     { connection, concurrency: 5 }
   );
 
-  for (const w of [bulkImportWorker, reportWorker, notificationWorker]) {
+  const eodWorker = new Worker(
+    QUEUE_NAMES.EOD,
+    async (job: Job<{ reportId: string }>) => eodService.process(job.data.reportId),
+    { connection, concurrency: 5 }
+  );
+
+  const schedulerWorker = new Worker(
+    QUEUE_NAMES.SCHEDULER,
+    async () => schedulerService.tick(),
+    { connection, concurrency: 1 }
+  );
+
+  for (const w of [bulkImportWorker, reportWorker, notificationWorker, eodWorker, schedulerWorker]) {
     w.on('failed', (job, err) => {
       console.error(`[BullMQ] Job ${job?.id} failed:`, err.message);
     });
     workers.push(w);
   }
 
-  console.log('[BullMQ] Started 3 background workers.');
+  console.log(`[BullMQ] Started ${workers.length} background workers.`);
 };
 
 export const closeWorkers = async (): Promise<void> => {

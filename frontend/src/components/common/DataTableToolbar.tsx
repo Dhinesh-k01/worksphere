@@ -25,6 +25,10 @@ interface DataTableToolbarProps {
   activeFilterCount?: number;
   children?: React.ReactNode;
   actions?: React.ReactNode;
+  /** 'grid' renders filters in equal-width, equal-height columns. */
+  layout?: 'inline' | 'grid';
+  /** Optional row rendered below the filters (e.g. active filter chips). */
+  footer?: React.ReactNode;
 }
 
 export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
@@ -37,6 +41,8 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
   activeFilterCount = 0,
   children,
   actions,
+  layout = 'inline',
+  footer,
 }) => {
   const showClearAll = hasActiveFilters || Boolean(search);
 
@@ -114,7 +120,29 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
           </Stack>
         </Box>
 
-        {children && (
+        {children && layout === 'grid' && (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: {
+                xs: '1fr',
+                sm: 'repeat(2, minmax(0, 1fr))',
+                md: 'repeat(auto-fit, minmax(170px, 1fr))',
+              },
+              gap: 1.5,
+              alignItems: 'start',
+              pt: 0.5,
+              // Every control in the grid uses the same 40px height.
+              '& .MuiInputBase-root': { height: 40 },
+            }}
+          >
+            {children}
+          </Box>
+        )}
+
+        {footer}
+
+        {children && layout === 'inline' && (
           <Box
             sx={{
               display: 'flex',

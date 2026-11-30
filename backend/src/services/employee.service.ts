@@ -10,6 +10,7 @@ import { withTransaction } from '../utils/transaction.js';
 import { RequestMeta } from './auth.service.js';
 import { cacheService } from './cache.service.js';
 import { identityService } from './identity.service.js';
+import { accountService, ProvisionResult } from './account.service.js';
 
 export class EmployeeService {
   private async validateReferences(
@@ -120,6 +121,8 @@ export class EmployeeService {
 
     await this.validateReferences(input.departmentId, input.reportingManagerId);
 
+    const defaultPasswordHash = await accountService.hashDefaultPassword();
+    let account: ProvisionResult | undefined;
     const createdId = await withTransaction(async (session) => {
       const created = await employeeRepository.create(
         {
@@ -160,6 +163,18 @@ export class EmployeeService {
         session,
       });
 
+      // Every admin-created employee gets a login (default password, must change on first login).
+      account = await accountService.provisionForEmployee(
+        {
+          _id: empId,
+          email: normalizedEmail,
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+        },
+        session,
+        defaultPasswordHash
+      );
+
       return empId;
     });
 
@@ -172,13 +187,23 @@ export class EmployeeService {
         employeeCode: input.employeeCode,
         email: normalizedEmail,
         phoneE164: normPhone.phoneE164,
+        loginAccount: account,
       },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });
 
     await cacheService.invalidatePattern('ws:dashboard:*');
-    return employeeRepository.findByIdWithRelations(createdId);
+    const employee = await employeeRepository.findByIdWithRelations(createdId);
+    // The password itself is never returned; the admin knows the configured default.
+    return {
+      ...employee,
+      loginAccount: {
+        created: Boolean(account?.created),
+        linkedExisting: Boolean(account?.linked),
+        mustChangePassword: Boolean(account?.created),
+      },
+    };
   }
 
   async updateEmployee(

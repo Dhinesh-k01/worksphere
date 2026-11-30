@@ -8,12 +8,24 @@ export interface ILeaveRequest extends Document {
   startDate: Date;
   endDate: Date;
   totalDays: number;
+  /** Unit of the request; hour-based types (e.g. Permission) use totalHours. */
+  unit: 'days' | 'hours';
+  totalHours?: number;
+  /** HH:mm org-local window for hour-based requests. */
+  startTime?: string;
+  endTime?: string;
+  /** Leave year whose balance this request draws from. */
+  balanceYear?: number;
   reason: string;
   status: LeaveRequestStatus;
   reviewerId?: Types.ObjectId;
+  /** User who approved/rejected (set even when the reviewer has no employee profile). */
+  reviewedByUserId?: Types.ObjectId;
   reviewedAt?: Date;
   reviewComment?: string;
   cancelledAt?: Date;
+  cancelledByUserId?: Types.ObjectId;
+  cancellationReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,7 +53,27 @@ const leaveRequestSchema = new Schema<ILeaveRequest>(
     totalDays: {
       type: Number,
       required: true,
-      min: 0.5,
+      min: 0,
+    },
+    unit: {
+      type: String,
+      enum: ['days', 'hours'],
+      default: 'days',
+    },
+    totalHours: {
+      type: Number,
+      min: 0,
+    },
+    startTime: {
+      type: String,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    endTime: {
+      type: String,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    balanceYear: {
+      type: Number,
     },
     reason: {
       type: String,
@@ -58,6 +90,10 @@ const leaveRequestSchema = new Schema<ILeaveRequest>(
       type: Schema.Types.ObjectId,
       ref: 'Employee',
     },
+    reviewedByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
     reviewedAt: {
       type: Date,
     },
@@ -67,6 +103,15 @@ const leaveRequestSchema = new Schema<ILeaveRequest>(
     },
     cancelledAt: {
       type: Date,
+    },
+    cancelledByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    cancellationReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
     },
   },
   {
@@ -78,5 +123,6 @@ const leaveRequestSchema = new Schema<ILeaveRequest>(
 leaveRequestSchema.index({ employeeId: 1, status: 1 });
 leaveRequestSchema.index({ employeeId: 1, startDate: 1, endDate: 1 });
 leaveRequestSchema.index({ status: 1, createdAt: -1 });
+leaveRequestSchema.index({ employeeId: 1, leaveTypeId: 1, startDate: -1 });
 
 export const LeaveRequest = model<ILeaveRequest>('LeaveRequest', leaveRequestSchema);

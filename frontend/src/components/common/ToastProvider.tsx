@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useMemo } from 'react';
-import { IconButton } from '@mui/material';
+import { Button, IconButton } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import {
   SnackbarKey,
@@ -37,7 +37,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
 };
 
 export const useToast = () => {
-  const { enqueueSnackbar } = useSnackbar();
+  const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 
   const showToast = useCallback(
     (message: string, variant: VariantType = 'info') => {
@@ -63,8 +63,39 @@ export const useToast = () => {
     [showToast]
   );
 
+  /** Toast with a call-to-action button, e.g. "View Task". */
+  const showActionToast = useCallback(
+    (
+      message: string,
+      options: { actionLabel: string; onAction: () => void; variant?: VariantType }
+    ) => {
+      enqueueSnackbar(message, {
+        variant: options.variant ?? 'info',
+        autoHideDuration: 8000,
+        preventDuplicate: false,
+        action: (key) => (
+          <>
+            <Button
+              color="inherit"
+              size="small"
+              sx={{ fontWeight: 700 }}
+              onClick={() => {
+                options.onAction();
+                closeSnackbar(key);
+              }}
+            >
+              {options.actionLabel}
+            </Button>
+            <ToastCloseButton snackbarKey={key} />
+          </>
+        ),
+      });
+    },
+    [enqueueSnackbar, closeSnackbar]
+  );
+
   return useMemo(
-    () => ({ showToast, showSuccess, showError, showInfo, showWarning }),
-    [showToast, showSuccess, showError, showInfo, showWarning]
+    () => ({ showToast, showSuccess, showError, showInfo, showWarning, showActionToast }),
+    [showToast, showSuccess, showError, showInfo, showWarning, showActionToast]
   );
 };

@@ -7,6 +7,12 @@ export interface IEmployeeLeaveBalance extends Document {
   allocatedDays: number;
   usedDays: number;
   pendingDays: number;
+  /** Units carried forward from the previous leave year. */
+  carryForwardDays: number;
+  /** Unit of every quantity on this record (days or hours). */
+  unit: 'days' | 'hours';
+  /** Bumped inside every balance-affecting transaction to serialize concurrent writers. */
+  version: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -42,6 +48,20 @@ const employeeLeaveBalanceSchema = new Schema<IEmployeeLeaveBalance>(
       default: 0,
       min: 0,
     },
+    carryForwardDays: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    unit: {
+      type: String,
+      enum: ['days', 'hours'],
+      default: 'days',
+    },
+    version: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
@@ -53,6 +73,7 @@ employeeLeaveBalanceSchema.index(
   { employeeId: 1, leaveTypeId: 1, year: 1 },
   { unique: true }
 );
+employeeLeaveBalanceSchema.index({ employeeId: 1, year: 1 });
 
 export const EmployeeLeaveBalance = model<IEmployeeLeaveBalance>(
   'EmployeeLeaveBalance',

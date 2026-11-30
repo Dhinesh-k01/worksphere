@@ -31,6 +31,8 @@ interface DataTableProps<T> {
   onRowsPerPageChange: (nextLimit: number) => void;
   emptyTitle?: string;
   emptyDescription?: string;
+  /** Makes rows clickable (keyboard accessible). */
+  onRowClick?: (row: T) => void;
 }
 
 export function DataTable<T>({
@@ -45,6 +47,7 @@ export function DataTable<T>({
   onRowsPerPageChange,
   emptyTitle = 'No records found',
   emptyDescription = 'Try adjusting your search or filter criteria.',
+  onRowClick,
 }: DataTableProps<T>) {
   if (loading) {
     return (
@@ -94,7 +97,20 @@ export function DataTable<T>({
           </TableHead>
           <TableBody>
             {rows.map((row) => (
-              <TableRow key={rowKey(row)} hover>
+              <TableRow
+                key={rowKey(row)}
+                hover
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (e) => {
+                        if (e.key === 'Enter') onRowClick(row);
+                      }
+                    : undefined
+                }
+                tabIndex={onRowClick ? 0 : undefined}
+                sx={onRowClick ? { cursor: 'pointer' } : undefined}
+              >
                 {columns.map((col) => (
                   <TableCell key={col.id} align={col.align ?? 'left'}>
                     {col.render(row)}

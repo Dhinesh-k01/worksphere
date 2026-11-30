@@ -13,6 +13,8 @@ interface AppDatePickerProps {
   required?: boolean;
   fullWidth?: boolean;
   size?: 'small' | 'medium';
+  /** Shows an inline clear (x) button inside the field. */
+  clearable?: boolean;
 }
 
 const toDateObj = (value?: string | null): Date | null => {
@@ -33,6 +35,7 @@ export const AppDatePicker = ({
   required = false,
   fullWidth = true,
   size = 'medium',
+  clearable = false,
 }: AppDatePickerProps) => {
   return (
     <DatePicker
@@ -52,6 +55,10 @@ export const AppDatePicker = ({
       slotProps={{
         actionBar: {
           actions: ['today', 'clear'],
+        },
+        field: {
+          clearable,
+          onClear: () => onChange(''),
         },
         textField: {
           fullWidth,

@@ -29,8 +29,17 @@ export const updateTaskSchema = z.object({
   tags: z.array(z.string().trim().min(1)).optional(),
 });
 
+const taskStatusEnum = z.enum(['todo', 'in_progress', 'in_review', 'completed']);
+
 export const updateTaskStatusSchema = z.object({
-  status: z.enum(['todo', 'in_progress', 'in_review', 'completed']),
+  status: taskStatusEnum,
+  reason: z
+    .string({ error: 'A reason is required for every status change' })
+    .trim()
+    .min(10, 'Reason must be at least 10 characters')
+    .max(500, 'Reason must be at most 500 characters'),
+  /** Status the client believed the task was in; mismatch returns 409. */
+  expectedStatus: taskStatusEnum.optional(),
 });
 
 export const addTaskCommentSchema = z.object({

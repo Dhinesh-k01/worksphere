@@ -16,7 +16,7 @@ export const listProjects = asyncHandler(async (req: Request, res: Response) => 
     'createdAt'
   );
   const query = req.query as Record<string, string | undefined>;
-  const result = await projectService.listProjects(pagination, {
+  const result = await projectService.listProjects(req.user!, pagination, {
     status: query.status,
     priority: query.priority,
     managerId: query.managerId,
@@ -29,7 +29,7 @@ export const listProjects = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const getProjectById = asyncHandler(async (req: Request, res: Response) => {
-  const project = await projectService.getProjectById(req.params.id as string);
+  const project = await projectService.getProjectById(req.user!, req.params.id as string);
   res.status(200).json(ApiResponse.success(project, 'Project details fetched'));
 });
 
@@ -46,7 +46,7 @@ export const updateProject = asyncHandler(async (req: Request, res: Response) =>
   const project = await projectService.updateProject(
     req.params.id as string,
     req.body,
-    req.user!.userId,
+    req.user!,
     getMeta(req)
   );
   res.status(200).json(ApiResponse.success(project, 'Project updated successfully'));

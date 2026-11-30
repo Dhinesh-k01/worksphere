@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import authReducer from './slices/authSlice';
 import dashboardReducer from './slices/dashboardSlice';
 import metaReducer from './slices/metaSlice';
+import notificationReducer from './slices/notificationSlice';
 import uiReducer from './slices/uiSlice';
 
 export const store = configureStore({
@@ -10,6 +11,7 @@ export const store = configureStore({
     meta: metaReducer,
     dashboard: dashboardReducer,
     ui: uiReducer,
+    notifications: notificationReducer,
   },
 });
 

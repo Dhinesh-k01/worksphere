@@ -4,7 +4,9 @@ import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { connectRedis, disconnectRedis } from './config/redis.js';
 import { closeQueues } from './jobs/queues.js';
+import { flushInProcessJobs } from './jobs/dispatcher.js';
 import { closeWorkers, startWorkers } from './jobs/workers.js';
+import { startScheduler, stopScheduler } from './services/scheduler.service.js';
 import { closeSocketServer, initSocketServer } from './sockets/socket.js';
 
 let server: http.Server | undefined;
@@ -17,6 +19,8 @@ const startServer = async () => {
 
     server = http.createServer(app);
     initSocketServer(server);
+
+    await startScheduler();
 
     server.listen(env.port, () => {
       console.log(
@@ -31,6 +35,8 @@ const startServer = async () => {
 
 const shutdown = async (signal: string) => {
   console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+  stopScheduler();
+  await flushInProcessJobs(10_000);
   if (server) {
     await closeSocketServer();
     server.close(async () => {

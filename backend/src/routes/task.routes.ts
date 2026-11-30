@@ -3,11 +3,14 @@ import {
   addTaskAttachment,
   addTaskComment,
   createTask,
+  getTaskAllowedTransitions,
   getTaskById,
+  getTaskStatusHistory,
   listTasks,
   updateTask,
   updateTaskStatus,
 } from '../controllers/task.controller.js';
+import { PERMISSIONS } from '../config/permissions.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { requirePermissions } from '../middlewares/rbac.middleware.js';
 import { validateRequest } from '../middlewares/validate.middleware.js';
@@ -49,9 +52,21 @@ router.patch(
   validateRequest({ params: objectIdParamSchema, body: updateTaskSchema }),
   updateTask
 );
+router.get(
+  '/:id/history',
+  requirePermissions('task.read', PERMISSIONS.TASK_HISTORY_READ),
+  validateRequest({ params: objectIdParamSchema }),
+  getTaskStatusHistory
+);
+router.get(
+  '/:id/transitions',
+  requirePermissions('task.read'),
+  validateRequest({ params: objectIdParamSchema }),
+  getTaskAllowedTransitions
+);
 router.patch(
   '/:id/status',
-  requirePermissions('task.update'),
+  requirePermissions(PERMISSIONS.TASK_STATUS_UPDATE),
   validateRequest({ params: objectIdParamSchema, body: updateTaskStatusSchema }),
   updateTaskStatus
 );

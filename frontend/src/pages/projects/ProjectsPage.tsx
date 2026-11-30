@@ -22,6 +22,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { AxiosError } from 'axios';
 import { Controller, useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { DataTable, DataTableColumn } from '../../components/common/DataTable';
@@ -43,6 +44,7 @@ type ProjectFormValues = z.infer<typeof projectFormSchema>;
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
 export const ProjectsPage = () => {
+  const navigate = useNavigate();
   const { hasPermission } = usePermission();
   const { showSuccess, showError } = useToast();
 
@@ -78,6 +80,7 @@ export const ProjectsPage = () => {
       code: '',
       description: '',
       managerId: '',
+      teamLeaderId: '',
       memberIds: [],
       startDate: TODAY_ISO,
       endDate: '',
@@ -144,6 +147,7 @@ export const ProjectsPage = () => {
       code: '',
       description: '',
       managerId: '',
+      teamLeaderId: '',
       memberIds: [],
       startDate: TODAY_ISO,
       endDate: '',
@@ -163,6 +167,7 @@ export const ProjectsPage = () => {
       code: p.code,
       description: p.description ?? '',
       managerId: p.managerId?._id ?? '',
+      teamLeaderId: p.teamLeaderId?._id ?? '',
       memberIds: p.memberIds.map((m) => m._id),
       startDate: p.startDate.slice(0, 10),
       endDate: p.endDate ? p.endDate.slice(0, 10) : '',
@@ -186,6 +191,7 @@ export const ProjectsPage = () => {
           name: values.name.trim(),
           description: values.description?.trim(),
           managerId: values.managerId,
+          teamLeaderId: values.teamLeaderId || null,
           memberIds: values.memberIds,
           startDate: values.startDate,
           endDate: values.endDate || null,
@@ -201,6 +207,7 @@ export const ProjectsPage = () => {
           code: values.code.trim().toUpperCase(),
           description: values.description?.trim(),
           managerId: values.managerId,
+          teamLeaderId: values.teamLeaderId || null,
           memberIds: values.memberIds,
           startDate: values.startDate,
           endDate: values.endDate || null,
@@ -499,6 +506,29 @@ export const ProjectsPage = () => {
                     </TextField>
                   )}
                 />
+                <Controller
+                  name="teamLeaderId"
+                  control={control}
+                  render={({ field }) => (
+                    <TextField
+                      select
+                      label="Team Leader"
+                      fullWidth
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      helperText="Receives team EOD reports and can verify task completion"
+                    >
+                      <MenuItem value="">None</MenuItem>
+                      {employees.map((e) => (
+                        <MenuItem key={e._id} value={e._id}>
+                          {e.firstName} {e.lastName} ({e.employeeCode})
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <Box sx={{ width: '100%' }}>
                   <Typography variant="caption" color="text.secondary">
                     Team Members
@@ -663,6 +693,12 @@ export const ProjectsPage = () => {
                 {detailProject.managerId?.lastName}
               </Typography>
               <Typography variant="body2">
+                <strong>Team Leader:</strong>{' '}
+                {detailProject.teamLeaderId
+                  ? `${detailProject.teamLeaderId.firstName} ${detailProject.teamLeaderId.lastName}`
+                  : 'Not assigned'}
+              </Typography>
+              <Typography variant="body2">
                 <strong>Progress:</strong> {detailProject.progress}%
               </Typography>
               <Typography variant="body2">
@@ -682,6 +718,11 @@ export const ProjectsPage = () => {
           )}
         </DialogContent>
         <DialogActions>
+          {detailProject && hasPermission('chat.project') && (
+            <Button onClick={() => navigate(`/chat?projectId=${detailProject._id}`)}>
+              Open Project Chat
+            </Button>
+          )}
           <Button onClick={() => setDetailProject(null)}>Close</Button>
         </DialogActions>
       </Dialog>

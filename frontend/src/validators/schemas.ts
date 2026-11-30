@@ -100,6 +100,7 @@ export const projectFormSchema = z
       .max(30),
     description: z.string().trim().max(2000).optional(),
     managerId: z.string().min(1, 'Please select a project manager'),
+    teamLeaderId: z.string().optional(),
     memberIds: z.array(z.string()).default([]),
     startDate: z.string().min(1, 'Start date is required'),
     endDate: z.string().optional(),
@@ -139,11 +140,18 @@ export const leaveRequestFormSchema = z
         message: 'Start date cannot be in the past',
       }),
     endDate: z.string().min(1, 'End date is required'),
+    /** Only used for hour-based leave types such as Permission. */
+    startTime: z.string().optional(),
+    endTime: z.string().optional(),
     reason: z
       .string()
       .trim()
       .min(5, 'Please provide a reason (at least 5 characters)')
       .max(1000),
+  })
+  .refine((data) => !data.startTime || !data.endTime || data.endTime > data.startTime, {
+    message: 'End time must be after start time',
+    path: ['endTime'],
   })
   .refine((data) => data.endDate >= data.startDate, {
     message: 'End date cannot be earlier than start date',

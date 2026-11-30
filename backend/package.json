@@ -12,7 +12,9 @@
     "db:seed": "tsx src/scripts/seed.ts",
     "db:seed:dev": "tsx src/scripts/seedDevAdmin.ts",
     "db:indexes": "tsx src/scripts/syncIndexes.ts",
-    "db:migrate:identities": "tsx src/scripts/migrateIdentities.ts"
+    "db:migrate:identities": "tsx src/scripts/migrateIdentities.ts",
+    "db:migrate:advanced": "tsx src/scripts/migrateAdvancedFeatures.ts",
+    "db:reset-default-passwords": "tsx src/scripts/resetDefaultPasswords.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",
@@ -30,6 +32,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.1",
     "morgan": "^1.10.0",
+    "nodemailer": "^7.0.13",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   },
@@ -43,8 +46,10 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/morgan": "^1.9.9",
     "@types/node": "^22.10.5",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^7.2.1",
     "jest": "^30.5.2",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "tsx": "^4.19.2",

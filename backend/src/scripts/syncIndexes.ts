@@ -1,5 +1,14 @@
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import {
+  AppSetting,
+  AttendanceReminder,
+  Conversation,
+  ConversationMember,
+  EodReport,
+  LeaveBalanceTransaction,
+  Message,
+  SchedulerRun,
+  TaskStatusHistory,
   Attendance,
   AuditLog,
   Department,
@@ -38,6 +47,15 @@ const syncAllIndexes = async () => {
     LeaveRequest,
     Notification,
     AuditLog,
+    LeaveBalanceTransaction,
+    TaskStatusHistory,
+    Conversation,
+    ConversationMember,
+    Message,
+    EodReport,
+    AttendanceReminder,
+    AppSetting,
+    SchedulerRun,
   ];
 
   for (const m of models) {

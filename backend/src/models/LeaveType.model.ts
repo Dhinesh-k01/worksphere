@@ -1,5 +1,7 @@
 import { Document, Schema, model } from 'mongoose';
 
+export type LeaveUnit = 'days' | 'hours';
+
 export interface ILeaveType extends Document {
   name: string;
   code: string;
@@ -7,6 +9,10 @@ export interface ILeaveType extends Document {
   defaultDaysPerYear: number;
   isPaid: boolean;
   carryForwardLimit: number;
+  /** Unit in which allocations and balances are tracked for this leave type. */
+  unit: LeaveUnit;
+  /** When true, approvals may take the balance below zero. */
+  allowNegativeBalance: boolean;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -45,6 +51,15 @@ const leaveTypeSchema = new Schema<ILeaveType>(
       type: Number,
       default: 0,
       min: 0,
+    },
+    unit: {
+      type: String,
+      enum: ['days', 'hours'],
+      default: 'days',
+    },
+    allowNegativeBalance: {
+      type: Boolean,
+      default: false,
     },
     isActive: {
       type: Boolean,

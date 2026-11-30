@@ -2,6 +2,7 @@ import { Document, Schema, Types, model } from 'mongoose';
 
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'todo' | 'in_progress' | 'in_review' | 'completed';
+export const TASK_STATUSES: TaskStatus[] = ['todo', 'in_progress', 'in_review', 'completed'];
 
 export interface ITask extends Document {
   title: string;
@@ -85,5 +86,7 @@ taskSchema.index({ projectId: 1, status: 1 });
 taskSchema.index({ assigneeId: 1, status: 1 });
 taskSchema.index({ dueDate: 1, status: 1 });
 taskSchema.index({ priority: 1, status: 1 });
+taskSchema.index({ reporterId: 1, status: 1 });
+taskSchema.index({ assigneeId: 1, completedAt: -1 });
 
 export const Task = model<ITask>('Task', taskSchema);

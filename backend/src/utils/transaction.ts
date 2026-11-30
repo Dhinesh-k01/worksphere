@@ -1,6 +1,7 @@
 import mongoose, { ClientSession } from 'mongoose';
+import { ApiError } from './ApiError.js';
 
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 6;
 
 const hasTransientLabel = (error: unknown): boolean => {
   if (typeof error !== 'object' || error === null) return false;
@@ -20,6 +21,14 @@ const hasTransientLabel = (error: unknown): boolean => {
   return false;
 };
 
+const backoff = (attempt: number) =>
+  new Promise((resolve) => setTimeout(resolve, 25 * 2 ** attempt + Math.random() * 50));
+
+/**
+ * Runs the operation in a MongoDB transaction, retrying transient errors
+ * (write conflicts between concurrent transactions) with jittered backoff.
+ * If contention persists the caller receives a 409 instead of a 500.
+ */
 export const withTransaction = async <T>(
   operation: (session: ClientSession) => Promise<T>
 ): Promise<T> => {
@@ -35,8 +44,15 @@ export const withTransaction = async <T>(
         if (session.inTransaction()) {
           await session.abortTransaction();
         }
-        if (attempt < MAX_RETRIES && hasTransientLabel(error)) {
-          continue;
+        if (hasTransientLabel(error)) {
+          if (attempt < MAX_RETRIES) {
+            await backoff(attempt);
+            continue;
+          }
+          throw new ApiError(
+            409,
+            'This record is being updated by another request. Please try again.'
+          );
         }
         throw error;
       }

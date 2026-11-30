@@ -26,4 +26,17 @@ export const env = {
   cookieSecure: process.env.NODE_ENV === 'production',
   awsRegion: process.env.AWS_REGION || '',
   awsS3Bucket: process.env.AWS_S3_BUCKET || '',
+  // Public URL of the frontend, used for links inside emails.
+  appPublicUrl: process.env.APP_PUBLIC_URL || process.env.CORS_ORIGIN || 'http://localhost:5173',
+  // Optional SMTP transport for EOD emails. Email delivery is skipped when unset.
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: Number(process.env.SMTP_PORT) || 587,
+  smtpSecure: process.env.SMTP_SECURE === 'true',
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  smtpFrom: process.env.SMTP_FROM || '',
+  // Initial password for accounts created by an administrator. Users must change it on first login.
+  defaultUserPassword: process.env.DEFAULT_USER_PASSWORD || 'Test@123',
+  // Disable the in-process scheduler (e.g. for one-off scripts).
+  schedulerEnabled: process.env.SCHEDULER_ENABLED !== 'false',
 } as const;

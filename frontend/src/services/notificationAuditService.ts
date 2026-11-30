@@ -9,6 +9,9 @@ export interface NotificationItem {
   type: string;
   entityType?: string;
   entityId?: string;
+  actionUrl?: string;
+  actionLabel?: string;
+  metadata?: Record<string, unknown>;
   isRead: boolean;
   readAt?: string;
   createdAt: string;
@@ -35,6 +38,7 @@ export const notificationService = {
     page?: number;
     limit?: number;
     unreadOnly?: 'true' | 'false';
+    type?: string;
   }): Promise<{ items: NotificationItem[]; meta: PaginationMeta }> {
     const res = await apiClient.get<
       ApiEnvelope<NotificationItem[]> & { meta: PaginationMeta }

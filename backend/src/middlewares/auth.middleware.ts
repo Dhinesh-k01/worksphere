@@ -17,6 +17,7 @@ export const extractUserContext = (userDoc: {
   lastName: string;
   employeeId?: unknown;
   roles?: unknown[];
+  mustChangePassword?: boolean;
 }): AuthenticatedUser => {
   const roles = (userDoc.roles ?? []) as PopulatedRole[];
   const roleSlugs = roles.map((r) => r.slug).filter(Boolean);
@@ -41,6 +42,7 @@ export const extractUserContext = (userDoc: {
     permissions: Array.from(permissionSet),
     menuKeys: Array.from(menuKeySet),
     employeeId: userDoc.employeeId ? String(userDoc.employeeId) : undefined,
+    mustChangePassword: Boolean(userDoc.mustChangePassword),
   };
 };
 

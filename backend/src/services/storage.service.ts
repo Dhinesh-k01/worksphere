@@ -4,16 +4,17 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 
-const ALLOWED_MIME_TYPES = new Set([
+export const ALLOWED_UPLOAD_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
+  'image/gif',
   'application/pdf',
   'text/plain',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export class StorageService {
   private client: S3Client | null = null;
@@ -35,12 +36,12 @@ export class StorageService {
     fileName: string;
     mimeType: string;
     sizeBytes: number;
-    folder?: 'employees' | 'projects' | 'tasks';
+    folder?: 'employees' | 'projects' | 'tasks' | 'chat';
   }) {
-    if (!ALLOWED_MIME_TYPES.has(input.mimeType)) {
+    if (!ALLOWED_UPLOAD_MIME_TYPES.has(input.mimeType)) {
       throw new ApiError(400, `Unsupported file type: ${input.mimeType}`);
     }
-    if (input.sizeBytes <= 0 || input.sizeBytes > MAX_FILE_SIZE_BYTES) {
+    if (input.sizeBytes <= 0 || input.sizeBytes > MAX_UPLOAD_SIZE_BYTES) {
       throw new ApiError(400, 'File size must be between 1 byte and 10 MB');
     }
 
@@ -61,5 +62,7 @@ export class StorageService {
     return { uploadUrl, fileUrl, key, expiresInSeconds: 300 };
   }
 }
+
+export const isStorageConfigured = () => Boolean(env.awsRegion && env.awsS3Bucket);
 
 export const storageService = new StorageService();

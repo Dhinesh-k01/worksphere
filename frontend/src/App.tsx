@@ -21,6 +21,10 @@ import { DepartmentsPage } from './pages/departments/DepartmentsPage';
 import { EmployeesPage } from './pages/employees/EmployeesPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { TasksPage } from './pages/tasks/TasksPage';
+import { TaskDetailsPage } from './pages/tasks/TaskDetailsPage';
+import { ChatPage } from './pages/chat/ChatPage';
+import { EodReportsPage } from './pages/eod/EodReportsPage';
+import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { AttendanceLeavePage } from './pages/attendance/AttendanceLeavePage';
 import { AnalyticsPage } from './pages/analytics/AnalyticsPage';
 import { ProfileSettingsPage } from './pages/profile/ProfileSettingsPage';
@@ -63,7 +67,21 @@ export function App() {
                         element={<PermissionRoute requiredPermissions={['task.read']} />}
                       >
                         <Route path="/tasks" element={<TasksPage />} />
+                        <Route path="/tasks/:id" element={<TaskDetailsPage />} />
                       </Route>
+                      <Route
+                        element={<PermissionRoute requiredAny={['chat.project', 'chat.task']} />}
+                      >
+                        <Route path="/chat" element={<ChatPage />} />
+                      </Route>
+                      <Route
+                        element={
+                          <PermissionRoute requiredAny={['eod.read', 'eod.read.team', 'eod.read.all']} />
+                        }
+                      >
+                        <Route path="/eod-reports" element={<EodReportsPage />} />
+                      </Route>
+                      <Route path="/notifications" element={<NotificationsPage />} />
                       <Route
                         element={<PermissionRoute requiredPermissions={['attendance.read']} />}
                       >

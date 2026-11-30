@@ -12,6 +12,7 @@ export class MetaService {
       projectStatus: ['planning', 'active', 'on_hold', 'completed', 'cancelled'],
       taskPriority: ['low', 'medium', 'high', 'urgent'],
       taskStatus: ['todo', 'in_progress', 'in_review', 'completed'],
+      leaveUnit: ['days', 'hours'],
       attendanceStatus: ['present', 'late', 'half_day', 'absent'],
       leaveRequestStatus: ['pending', 'approved', 'rejected', 'cancelled'],
     };
@@ -19,7 +20,7 @@ export class MetaService {
 
   async getActiveLeaveTypes() {
     const { value } = await cacheService.getOrSet(
-      'ws:meta:leave-types',
+      'ws:meta:leave-types:v2',
       300,
       () =>
         leaveTypeRepository.findMany(
@@ -32,6 +33,7 @@ export class MetaService {
               defaultDaysPerYear: 1,
               isPaid: 1,
               carryForwardLimit: 1,
+              unit: 1,
             },
             sort: { name: 1 },
           }

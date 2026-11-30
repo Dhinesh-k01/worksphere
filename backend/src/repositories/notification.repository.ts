@@ -14,11 +14,15 @@ export class NotificationRepository extends BaseRepository<INotification> {
   async findPaginatedForUser(
     recipientUserId: string,
     pagination: PaginationOptions,
-    unreadOnly?: boolean
+    unreadOnly?: boolean,
+    type?: string
   ): Promise<PaginatedResult<Record<string, unknown>>> {
     const filter: Record<string, unknown> = { recipientUserId };
     if (unreadOnly) {
       filter.isRead = false;
+    }
+    if (type) {
+      filter.type = type;
     }
     return this.findPaginated(filter, pagination);
   }

@@ -21,7 +21,7 @@ export const checkIn = asyncHandler(async (req: Request, res: Response) => {
 export const checkOut = asyncHandler(async (req: Request, res: Response) => {
   const record = await attendanceService.checkOut(
     req.user!,
-    req.body?.notes,
+    { notes: req.body?.notes, eod: req.body?.eod },
     getMeta(req)
   );
   res.status(200).json(ApiResponse.success(record, 'Checked out successfully'));

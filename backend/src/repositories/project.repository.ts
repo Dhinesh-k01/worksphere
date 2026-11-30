@@ -14,6 +14,7 @@ export class ProjectRepository extends BaseRepository<IProject> {
     return this.findPaginated(filter, pagination, {
       populate: [
         { path: 'managerId', select: 'firstName lastName employeeCode email' },
+        { path: 'teamLeaderId', select: 'firstName lastName employeeCode email' },
         { path: 'departmentId', select: 'name code' },
         { path: 'memberIds', select: 'firstName lastName employeeCode' },
       ],
@@ -24,6 +25,7 @@ export class ProjectRepository extends BaseRepository<IProject> {
     return this.findById(id, {
       populate: [
         { path: 'managerId', select: 'firstName lastName employeeCode email designation' },
+        { path: 'teamLeaderId', select: 'firstName lastName employeeCode email designation' },
         { path: 'departmentId', select: 'name code' },
         { path: 'memberIds', select: 'firstName lastName employeeCode designation' },
       ],

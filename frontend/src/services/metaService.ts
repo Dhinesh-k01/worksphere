@@ -19,6 +19,8 @@ export interface LeaveTypeItem {
   defaultDaysPerYear: number;
   isPaid: boolean;
   carryForwardLimit: number;
+  /** 'hours' for Permission-style leave; absent means days. */
+  unit?: 'days' | 'hours';
 }
 
 export const metaService = {

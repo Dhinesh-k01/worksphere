@@ -12,10 +12,12 @@ export const listMyNotifications = asyncHandler(
       'createdAt'
     );
     const unreadOnly = req.query.unreadOnly === 'true';
+    const type = typeof req.query.type === 'string' ? req.query.type : undefined;
     const result = await notificationService.listForUser(
       req.user!.userId,
       pagination,
-      unreadOnly
+      unreadOnly,
+      type
     );
     res.status(200).json(ApiResponse.paginated(result, 'Notifications fetched'));
   }

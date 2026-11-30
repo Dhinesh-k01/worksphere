@@ -23,6 +23,7 @@ export interface ProjectItem {
   code: string;
   description?: string;
   managerId: ProjectPerson;
+  teamLeaderId?: ProjectPerson | null;
   memberIds: ProjectPerson[];
   departmentId?: { _id: string; name: string; code: string } | null;
   startDate: string;
@@ -45,6 +46,7 @@ export interface ProjectPayload {
   code: string;
   description?: string;
   managerId: string;
+  teamLeaderId?: string | null;
   memberIds: string[];
   departmentId?: string | null;
   startDate: string;

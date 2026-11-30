@@ -1,4 +1,11 @@
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
+import {
+  ADVANCED_PERMISSION_DEFINITIONS,
+  ADVANCED_ROLE_DEFINITIONS,
+  ADVANCED_ROLE_GRANTS,
+  PERMISSION_LEAVE_TYPE,
+  PERMISSIONS,
+} from '../config/permissions.js';
 import { LeaveType, Permission, Role } from '../models/index.js';
 
 const INITIAL_PERMISSIONS = [
@@ -37,6 +44,8 @@ const INITIAL_PERMISSIONS = [
   { key: 'roles.manage', module: 'roles', description: 'Manage roles and permissions' },
   { key: 'users.manage', module: 'users', description: 'Manage user accounts and role assignments' },
   { key: 'settings.manage', module: 'settings', description: 'Manage system settings' },
+  // Advanced features (leave balances, task transitions, chat, EOD, reminders)
+  ...ADVANCED_PERMISSION_DEFINITIONS,
 ];
 
 const ROLE_DEFINITIONS = [
@@ -45,7 +54,10 @@ const ROLE_DEFINITIONS = [
     slug: 'super_admin',
     description: 'Complete application access across all modules and system settings',
     isSystem: true,
-    permissionKeys: INITIAL_PERMISSIONS.map((p) => p.key),
+    // eod.receive_all designates EOD recipients (Director/MD), not an access right.
+    permissionKeys: INITIAL_PERMISSIONS.map((p) => p.key).filter(
+      (k) => k !== PERMISSIONS.EOD_RECEIVE_ALL
+    ),
     menuKeys: [
       'dashboard',
       'employees',
@@ -139,6 +151,15 @@ const ROLE_DEFINITIONS = [
   },
 ];
 
+// Merge advanced grants into the base role definitions.
+for (const role of ROLE_DEFINITIONS) {
+  const grant = ADVANCED_ROLE_GRANTS[role.slug];
+  if (!grant) continue;
+  role.permissionKeys = Array.from(new Set([...role.permissionKeys, ...grant.permissions]));
+  role.menuKeys = Array.from(new Set([...role.menuKeys, ...grant.menuKeys]));
+}
+ROLE_DEFINITIONS.push(...ADVANCED_ROLE_DEFINITIONS);
+
 const INITIAL_LEAVE_TYPES = [
   {
     name: 'Annual Leave',
@@ -164,6 +185,7 @@ const INITIAL_LEAVE_TYPES = [
     isPaid: true,
     carryForwardLimit: 0,
   },
+  PERMISSION_LEAVE_TYPE,
 ];
 
 const seed = async () => {

@@ -17,6 +17,8 @@ export interface IProject extends Document {
   code: string;
   description?: string;
   managerId: Types.ObjectId;
+  /** Team Leader of the project (Employee). Optional. */
+  teamLeaderId?: Types.ObjectId;
   memberIds: Types.ObjectId[];
   departmentId?: Types.ObjectId;
   startDate: Date;
@@ -65,6 +67,10 @@ const projectSchema = new Schema<IProject>(
       type: Schema.Types.ObjectId,
       ref: 'Employee',
       required: true,
+    },
+    teamLeaderId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Employee',
     },
     memberIds: [
       {
@@ -120,6 +126,7 @@ const projectSchema = new Schema<IProject>(
 
 projectSchema.index({ managerId: 1, status: 1 });
 projectSchema.index({ memberIds: 1, status: 1 });
+projectSchema.index({ teamLeaderId: 1 }, { sparse: true });
 projectSchema.index({ status: 1, priority: 1 });
 projectSchema.index({ departmentId: 1 }, { sparse: true });
 

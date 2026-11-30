@@ -11,6 +11,8 @@ export interface IUser extends Document {
   roles: Types.ObjectId[];
   employeeId?: Types.ObjectId;
   isActive: boolean;
+  /** True while the account still uses the admin-issued default password. */
+  mustChangePassword: boolean;
   lastLoginAt?: Date;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
@@ -68,6 +70,10 @@ const userSchema = new Schema<IUser>(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
     },
     lastLoginAt: {
       type: Date,

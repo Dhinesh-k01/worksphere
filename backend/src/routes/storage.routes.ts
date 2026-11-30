@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  getStorageStatus,
   presignUpload,
   presignUploadSchema,
 } from '../controllers/storage.controller.js';
@@ -14,5 +15,7 @@ router.post(
   validateRequest({ body: presignUploadSchema }),
   presignUpload
 );
+
+router.get('/status', authenticate, getStorageStatus);
 
 export default router;

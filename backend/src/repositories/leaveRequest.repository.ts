@@ -14,8 +14,9 @@ export class LeaveRequestRepository extends BaseRepository<ILeaveRequest> {
     return this.findPaginated(filter, pagination, {
       populate: [
         { path: 'employeeId', select: 'firstName lastName employeeCode designation' },
-        { path: 'leaveTypeId', select: 'name code isPaid' },
+        { path: 'leaveTypeId', select: 'name code isPaid unit' },
         { path: 'reviewerId', select: 'firstName lastName employeeCode' },
+        { path: 'reviewedByUserId', select: 'firstName lastName' },
       ],
     });
   }

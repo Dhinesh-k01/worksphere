@@ -32,7 +32,11 @@ import AttachFileIcon from '@mui/icons-material/AttachFile';
 import { AxiosError } from 'axios';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { AttendanceSummary } from '../attendance/AttendanceSummary';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { EmployeeLeaveSection } from '../leave/EmployeeLeaveSection';
+import { useAuth } from '../../context/AuthContext';
+import { usePermission } from '../../hooks/usePermission';
 import { EmptyState } from '../common/EmptyState';
 import { LoadingButton } from '../common/LoadingButton';
 import { StatusChip } from '../common/StatusChip';
@@ -114,6 +118,11 @@ export const EmployeeDetailsDialog = ({
   onEditEmployee,
 }: EmployeeDetailsDialogProps) => {
   const { showSuccess, showError } = useToast();
+  const { user } = useAuth();
+  const { hasPermission } = usePermission();
+  const isSelf = Boolean(employee && user?.employeeId === employee._id);
+  const canViewLeave = isSelf || hasPermission('leave.balance.read');
+  const canViewAttendance = isSelf || hasPermission('attendance.manage');
   const [deleteDocTarget, setDeleteDocTarget] = useState<EmployeeDocumentItem | null>(
     null
   );
@@ -286,6 +295,24 @@ export const EmployeeDetailsDialog = ({
               </Box>
 
               <Divider />
+
+              {canViewLeave && (
+                <>
+                  <EmployeeLeaveSection
+                    employeeId={employee._id}
+                    canAdjust={hasPermission('leave.balance.manage')}
+                    compact
+                  />
+                  <Divider />
+                </>
+              )}
+
+              {canViewAttendance && (
+                <>
+                  <AttendanceSummary employeeId={employee._id} />
+                  <Divider />
+                </>
+              )}
 
               {/* Documents Section */}
               <Box>

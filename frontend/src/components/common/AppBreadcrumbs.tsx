@@ -12,6 +12,9 @@ const LABEL_MAP: Record<string, string> = {
   analytics: 'Analytics',
   'audit-logs': 'Audit Logs',
   profile: 'Profile & Settings',
+  chat: 'Team Chat',
+  'eod-reports': 'EOD Reports',
+  notifications: 'Notifications',
 };
 
 export const AppBreadcrumbs = () => {
@@ -36,7 +39,7 @@ export const AppBreadcrumbs = () => {
       {segments.map((seg, index) => {
         const path = `/${segments.slice(0, index + 1).join('/')}`;
         const isLast = index === segments.length - 1;
-        const label = LABEL_MAP[seg] ?? seg;
+        const label = LABEL_MAP[seg] ?? (/^[a-f0-9]{24}$/i.test(seg) ? 'Details' : seg);
 
         return isLast ? (
           <Typography key={path} variant="body2" color="text.primary" fontWeight={500}>

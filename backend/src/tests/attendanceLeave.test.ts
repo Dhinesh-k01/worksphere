@@ -5,8 +5,11 @@ import {
   Department,
   Employee,
   EmployeeLeaveBalance,
+  EodReport,
+  LeaveBalanceTransaction,
   LeaveRequest,
 } from '../models/index.js';
+import { flushInProcessJobs } from '../jobs/dispatcher.js';
 import { loginAsAdmin, setupTestDb, teardownTestDb } from './helpers/testSetup.js';
 
 describe('Attendance & Leave Workflow Integration Tests', () => {
@@ -47,7 +50,10 @@ describe('Attendance & Leave Workflow Integration Tests', () => {
   });
 
   afterAll(async () => {
+    await flushInProcessJobs();
     if (empId) {
+      await LeaveBalanceTransaction.deleteMany({ employeeId: empId });
+      await EodReport.deleteMany({ employeeId: empId });
       await Attendance.deleteMany({ employeeId: empId });
       await LeaveRequest.deleteMany({ employeeId: empId });
       await EmployeeLeaveBalance.deleteMany({ employeeId: empId });

@@ -9,12 +9,20 @@ export interface TaskItem {
   _id: string;
   title: string;
   description?: string;
-  projectId: { _id: string; name: string; code: string; status: string } | null;
+  projectId: {
+    _id: string;
+    name: string;
+    code: string;
+    status: string;
+    managerId?: string;
+    teamLeaderId?: string;
+  } | null;
   assigneeId?: {
     _id: string;
     firstName: string;
     lastName: string;
     employeeCode: string;
+    profilePhotoUrl?: string;
   } | null;
   reporterId?: {
     _id: string;
@@ -46,6 +54,34 @@ export interface TaskDetail extends TaskItem {
     createdAt: string;
   }>;
 }
+
+export interface TaskHistoryEntry {
+  _id: string;
+  taskId: string;
+  previousStatus: TaskStatus | null;
+  newStatus: TaskStatus;
+  reason: string;
+  changedAt: string;
+  changedByUserId?: { _id: string; firstName: string; lastName: string; email?: string } | null;
+  changedByEmployeeId?: {
+    _id: string;
+    firstName: string;
+    lastName: string;
+    employeeCode: string;
+    profilePhotoUrl?: string;
+  } | null;
+  additionalMetadata?: { isReopen?: boolean; source?: string };
+}
+
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  todo: 'To Do',
+  in_progress: 'In Progress',
+  in_review: 'In Review',
+  completed: 'Completed',
+};
+
+export const STATUS_REASON_MIN = 10;
+export const STATUS_REASON_MAX = 500;
 
 export interface TaskPayload {
   title: string;
@@ -93,10 +129,17 @@ export const taskService = {
     return res.data.data;
   },
 
-  async updateStatus(id: string, status: TaskStatus): Promise<TaskItem> {
-    const res = await apiClient.patch<ApiEnvelope<TaskItem>>(`/tasks/${id}/status`, {
-      status,
-    });
+  /** Every status change requires a reason and is recorded in task history. */
+  async updateStatus(
+    id: string,
+    payload: { status: TaskStatus; reason: string; expectedStatus?: TaskStatus }
+  ): Promise<TaskItem> {
+    const res = await apiClient.patch<ApiEnvelope<TaskItem>>(`/tasks/${id}/status`, payload);
+    return res.data.data;
+  },
+
+  async getHistory(id: string): Promise<TaskHistoryEntry[]> {
+    const res = await apiClient.get<ApiEnvelope<TaskHistoryEntry[]>>(`/tasks/${id}/history`);
     return res.data.data;
   },
 

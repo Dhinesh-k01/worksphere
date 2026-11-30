@@ -5,8 +5,19 @@ export const checkInSchema = z.object({
   notes: z.string().trim().max(300).optional(),
 });
 
+const eodText = z.string().trim().max(2000, 'Keep each EOD field under 2000 characters').optional();
+
 export const checkOutSchema = z.object({
   notes: z.string().trim().max(300).optional(),
+  eod: z
+    .object({
+      workCompleted: eodText,
+      currentProgress: eodText,
+      pendingWork: eodText,
+      blockers: eodText,
+      additionalComments: eodText,
+    })
+    .optional(),
 });
 
 export const listAttendanceQuerySchema = paginationQuerySchema.extend({

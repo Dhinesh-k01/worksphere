@@ -3,15 +3,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
-  List,
-  ListItem,
-  ListItemText,
   MenuItem,
   Paper,
   Stack,
@@ -25,6 +20,7 @@ import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined';
 import ViewKanbanOutlinedIcon from '@mui/icons-material/ViewKanbanOutlined';
 import { AxiosError } from 'axios';
 import { Controller, useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { DataTable, DataTableColumn } from '../../components/common/DataTable';
@@ -32,29 +28,18 @@ import { DataTableToolbar } from '../../components/common/DataTableToolbar';
 import { LoadingButton } from '../../components/common/LoadingButton';
 import { StatusChip } from '../../components/common/StatusChip';
 import { useToast } from '../../components/common/ToastProvider';
+import { isTaskOverdue, KANBAN_COLUMNS, KanbanBoard } from '../../components/tasks/KanbanBoard';
 import { usePermission } from '../../hooks/usePermission';
+import { useSocketEvent } from '../../hooks/useSocketEvent';
+import { useCanMoveTask, useTaskTransition } from '../../hooks/useTaskTransition';
 import { EmployeeItem, employeeService } from '../../services/employeeService';
 import { ProjectItem, projectService } from '../../services/projectService';
-import {
-  TaskDetail,
-  TaskItem,
-  TaskPriority,
-  taskService,
-  TaskStatus,
-} from '../../services/taskService';
+import { joinRoom, leaveRoom } from '../../services/socket';
+import { TaskItem, TaskPriority, taskService, TaskStatus } from '../../services/taskService';
 import { taskFormSchema } from '../../validators/schemas';
 
 type TaskFormValues = z.infer<typeof taskFormSchema>;
 
-const KANBAN_COLUMNS: Array<{ status: TaskStatus; label: string }> = [
-  { status: 'todo', label: 'To Do' },
-  { status: 'in_progress', label: 'In Progress' },
-  { status: 'in_review', label: 'In Review' },
-  { status: 'completed', label: 'Completed' },
-];
-
-const isTaskOverdue = (t: TaskItem) =>
-  Boolean(t.dueDate && t.status !== 'completed' && new Date(t.dueDate) < new Date());
 
 export const TasksPage = () => {
   const { hasPermission } = usePermission();
@@ -77,9 +62,8 @@ export const TasksPage = () => {
   const [loading, setLoading] = useState(true);
 
   const [formOpen, setFormOpen] = useState(false);
-  const [detailTask, setDetailTask] = useState<TaskDetail | null>(null);
-  const [commentText, setCommentText] = useState('');
-  const [postingComment, setPostingComment] = useState(false);
+  const navigate = useNavigate();
+  const canMoveTask = useCanMoveTask();
 
   const {
     register,
@@ -180,48 +164,31 @@ export const TasksPage = () => {
     }
   };
 
-  const handleStatusChange = async (taskId: string, nextStatus: TaskStatus) => {
-    try {
-      await taskService.updateStatus(taskId, nextStatus);
-      showSuccess('Task status updated');
-      await loadTasks();
-      if (detailTask && detailTask._id === taskId) {
-        const refreshed = await taskService.getById(taskId);
-        setDetailTask(refreshed);
-      }
-    } catch (err) {
-      const axiosErr = err as AxiosError<{ message?: string }>;
-      showError(axiosErr.response?.data?.message || 'Failed to update status');
-    }
-  };
+  const { requestMove, savingTaskId, dialog: statusDialog } = useTaskTransition(async () => {
+    // Re-fetch so the board reflects the server-confirmed state.
+    await loadTasks();
+  });
 
-  const openDetail = async (id: string) => {
-    try {
-      const detail = await taskService.getById(id);
-      setDetailTask(detail);
-      setCommentText('');
-    } catch (err) {
-      const axiosErr = err as AxiosError<{ message?: string }>;
-      showError(axiosErr.response?.data?.message || 'Failed to load task details');
-    }
-  };
+  const openDetail = (id: string) => navigate(`/tasks/${id}`);
 
-  const handleAddComment = async () => {
-    if (!detailTask || !commentText.trim()) return;
-    setPostingComment(true);
-    try {
-      await taskService.addComment(detailTask._id, commentText.trim());
-      setCommentText('');
-      const refreshed = await taskService.getById(detailTask._id);
-      setDetailTask(refreshed);
-      showSuccess('Comment added');
-    } catch (err) {
-      const axiosErr = err as AxiosError<{ message?: string }>;
-      showError(axiosErr.response?.data?.message || 'Failed to add comment');
-    } finally {
-      setPostingComment(false);
-    }
-  };
+  // Real-time: join the (server-authorized) rooms of visible projects.
+  const projectIdsKey = Array.from(
+    new Set(tasks.map((t) => t.projectId?._id).filter(Boolean) as string[])
+  )
+    .sort()
+    .join(',');
+  useEffect(() => {
+    const ids = projectIdsKey ? projectIdsKey.split(',') : [];
+    ids.forEach((id) => void joinRoom('project:join', id));
+    return () => ids.forEach((id) => leaveRoom('project:leave', id));
+  }, [projectIdsKey]);
+
+  useSocketEvent<TaskItem>('task:updated', (updated) => {
+    setTasks((prev) => prev.map((t) => (t._id === updated._id ? { ...t, ...updated } : t)));
+  });
+  useSocketEvent('task:created', () => {
+    void loadTasks();
+  });
 
   const columns: DataTableColumn<TaskItem>[] = [
     {
@@ -276,12 +243,14 @@ export const TasksPage = () => {
       id: 'status',
       label: 'Status',
       render: (row) =>
-        hasPermission('task.update') ? (
+        canMoveTask(row) ? (
           <TextField
             select
             size="small"
             value={row.status}
-            onChange={(e) => handleStatusChange(row._id, e.target.value as TaskStatus)}
+            disabled={savingTaskId === row._id}
+            onChange={(e) => requestMove(row, e.target.value as TaskStatus)}
+            inputProps={{ 'aria-label': `Change status of ${row.title}` }}
           >
             {KANBAN_COLUMNS.map((c) => (
               <MenuItem key={c.status} value={c.status}>
@@ -509,62 +478,20 @@ export const TasksPage = () => {
             emptyDescription="Create a task or adjust your filters."
           />
         ) : (
-          <Box
-            sx={{
-              p: 2,
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' },
-              gap: 2,
-            }}
-          >
-            {KANBAN_COLUMNS.map((col) => {
-              const colTasks = tasks.filter((t) => t.status === col.status);
-              return (
-                <Paper
-                  key={col.status}
-                  variant="outlined"
-                  sx={{ p: 1.5, bgcolor: '#F8FAFC', borderRadius: 2, minHeight: 320 }}
-                >
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    alignItems="center"
-                    sx={{ mb: 1.5 }}
-                  >
-                    <Typography variant="subtitle2" fontWeight={700}>
-                      {col.label}
-                    </Typography>
-                    <Chip label={colTasks.length} size="small" />
-                  </Stack>
-                  <Stack spacing={1.25}>
-                    {colTasks.map((t) => (
-                      <Paper
-                        key={t._id}
-                        variant="outlined"
-                        sx={{
-                          p: 1.5,
-                          borderRadius: 1.5,
-                          cursor: 'pointer',
-                          '&:hover': { borderColor: 'primary.main' },
-                        }}
-                        onClick={() => openDetail(t._id)}
-                      >
-                        <Typography variant="body2" fontWeight={600} gutterBottom>
-                          {t.title}
-                        </Typography>
-                        <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
-                          <Typography variant="caption" color="text.secondary">
-                            {t.projectId?.code ?? 'PRJ'}
-                          </Typography>
-                          <StatusChip status={t.priority} />
-                          {isTaskOverdue(t) && <StatusChip status="overdue" />}
-                        </Stack>
-                      </Paper>
-                    ))}
-                  </Stack>
-                </Paper>
-              );
-            })}
+          <Box sx={{ position: 'relative' }}>
+            {loading && tasks.length === 0 ? (
+              <Typography variant="body2" color="text.secondary" sx={{ p: 3 }}>
+                Loading board…
+              </Typography>
+            ) : (
+              <KanbanBoard
+                tasks={tasks}
+                canMove={canMoveTask}
+                savingTaskId={savingTaskId}
+                onRequestMove={requestMove}
+                onOpenTask={(t) => openDetail(t._id)}
+              />
+            )}
           </Box>
         )}
       </Paper>
@@ -684,64 +611,7 @@ export const TasksPage = () => {
         </Box>
       </Dialog>
 
-      <Dialog
-        open={Boolean(detailTask)}
-        onClose={() => setDetailTask(null)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>{detailTask?.title}</DialogTitle>
-        <DialogContent dividers>
-          {detailTask && (
-            <Stack spacing={2}>
-              <Typography variant="body2">
-                {detailTask.description || 'No description provided.'}
-              </Typography>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <StatusChip status={detailTask.priority} />
-                <StatusChip status={detailTask.status} />
-                {isTaskOverdue(detailTask) && <StatusChip status="overdue" />}
-              </Stack>
-
-              <Divider />
-              <Typography variant="subtitle2">
-                Comments ({detailTask.comments.length})
-              </Typography>
-              <List dense disablePadding>
-                {detailTask.comments.map((c) => (
-                  <ListItem key={c._id} divider disableGutters>
-                    <ListItemText
-                      primary={c.content}
-                      secondary={`${c.authorId?.firstName ?? ''} ${c.authorId?.lastName ?? ''} · ${new Date(c.createdAt).toLocaleString()}`}
-                    />
-                  </ListItem>
-                ))}
-              </List>
-              <Stack direction="row" spacing={1}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  placeholder="Write a comment..."
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                />
-                <LoadingButton
-                  variant="contained"
-                  size="small"
-                  loading={postingComment}
-                  disabled={!commentText.trim()}
-                  onClick={handleAddComment}
-                >
-                  Post
-                </LoadingButton>
-              </Stack>
-            </Stack>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDetailTask(null)}>Close</Button>
-        </DialogActions>
-      </Dialog>
+      {statusDialog}
     </Box>
   );
 };

@@ -13,8 +13,8 @@ export class TaskRepository extends BaseRepository<ITask> {
   ): Promise<PaginatedResult<Record<string, unknown>>> {
     return this.findPaginated(filter, pagination, {
       populate: [
-        { path: 'projectId', select: 'name code status' },
-        { path: 'assigneeId', select: 'firstName lastName employeeCode' },
+        { path: 'projectId', select: 'name code status managerId teamLeaderId' },
+        { path: 'assigneeId', select: 'firstName lastName employeeCode profilePhotoUrl' },
         { path: 'reporterId', select: 'firstName lastName employeeCode' },
       ],
     });
@@ -23,8 +23,8 @@ export class TaskRepository extends BaseRepository<ITask> {
   async findByIdWithRelations(id: string) {
     return this.findById(id, {
       populate: [
-        { path: 'projectId', select: 'name code status' },
-        { path: 'assigneeId', select: 'firstName lastName employeeCode email' },
+        { path: 'projectId', select: 'name code status managerId teamLeaderId' },
+        { path: 'assigneeId', select: 'firstName lastName employeeCode email profilePhotoUrl' },
         { path: 'reporterId', select: 'firstName lastName employeeCode email' },
       ],
     });

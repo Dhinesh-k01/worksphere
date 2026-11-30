@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { taskService } from '../services/task.service.js';
+import { taskStatusService } from '../services/taskStatus.service.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { parsePaginationQuery } from '../utils/pagination.js';
@@ -16,7 +17,7 @@ export const listTasks = asyncHandler(async (req: Request, res: Response) => {
     'createdAt'
   );
   const query = req.query as Record<string, string | undefined>;
-  const result = await taskService.listTasks(pagination, {
+  const result = await taskService.listTasks(req.user!, pagination, {
     projectId: query.projectId,
     assigneeId: query.assigneeId,
     status: query.status,
@@ -29,7 +30,7 @@ export const listTasks = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
-  const task = await taskService.getTaskById(req.params.id as string);
+  const task = await taskService.getTaskById(req.user!, req.params.id as string);
   res.status(200).json(ApiResponse.success(task, 'Task details fetched'));
 });
 
@@ -42,20 +43,37 @@ export const updateTask = asyncHandler(async (req: Request, res: Response) => {
   const task = await taskService.updateTask(
     req.params.id as string,
     req.body,
-    req.user!.userId,
+    req.user!,
     getMeta(req)
   );
   res.status(200).json(ApiResponse.success(task, 'Task updated successfully'));
 });
 
 export const updateTaskStatus = asyncHandler(async (req: Request, res: Response) => {
-  const task = await taskService.updateTask(
-    req.params.id as string,
-    { status: req.body.status },
-    req.user!.userId,
+  const result = await taskStatusService.transition(
+    {
+      taskId: req.params.id as string,
+      toStatus: req.body.status,
+      reason: req.body.reason,
+      expectedStatus: req.body.expectedStatus,
+    },
+    req.user!,
     getMeta(req)
   );
-  res.status(200).json(ApiResponse.success(task, 'Task status updated'));
+  res.status(200).json(ApiResponse.success(result.task, 'Task status updated'));
+});
+
+export const getTaskStatusHistory = asyncHandler(async (req: Request, res: Response) => {
+  const history = await taskStatusService.getHistory(req.user!, req.params.id as string);
+  res.status(200).json(ApiResponse.success(history, 'Task status history fetched'));
+});
+
+export const getTaskAllowedTransitions = asyncHandler(async (req: Request, res: Response) => {
+  const result = await taskStatusService.getAllowedTransitions(
+    req.user!,
+    req.params.id as string
+  );
+  res.status(200).json(ApiResponse.success(result, 'Allowed transitions fetched'));
 });
 
 export const addTaskComment = asyncHandler(async (req: Request, res: Response) => {

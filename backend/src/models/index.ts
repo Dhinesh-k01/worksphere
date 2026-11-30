@@ -27,6 +27,7 @@ export {
   type ITask,
   type TaskPriority,
   type TaskStatus,
+  TASK_STATUSES,
 } from './Task.model.js';
 export { TaskComment, type ITaskComment } from './TaskComment.model.js';
 export { TaskAttachment, type ITaskAttachment } from './TaskAttachment.model.js';
@@ -35,7 +36,7 @@ export {
   type IAttendance,
   type AttendanceStatus,
 } from './Attendance.model.js';
-export { LeaveType, type ILeaveType } from './LeaveType.model.js';
+export { LeaveType, type ILeaveType, type LeaveUnit } from './LeaveType.model.js';
 export {
   EmployeeLeaveBalance,
   type IEmployeeLeaveBalance,
@@ -49,5 +50,36 @@ export {
   Notification,
   type INotification,
   type NotificationType,
+  NOTIFICATION_TYPES,
 } from './Notification.model.js';
 export { AuditLog, type IAuditLog } from './AuditLog.model.js';
+export {
+  LeaveBalanceTransaction,
+  type ILeaveBalanceTransaction,
+  type LeaveBalanceTransactionType,
+} from './LeaveBalanceTransaction.model.js';
+export { TaskStatusHistory, type ITaskStatusHistory } from './TaskStatusHistory.model.js';
+export {
+  Conversation,
+  ConversationMember,
+  Message,
+  type IConversation,
+  type IConversationMember,
+  type IMessage,
+  type IMessageAttachment,
+  type ConversationType,
+  type MessageType,
+} from './Chat.model.js';
+export {
+  EodReport,
+  AttendanceReminder,
+  AppSetting,
+  SchedulerRun,
+  type IEodReport,
+  type IEodRecipient,
+  type IAttendanceReminder,
+  type IAppSetting,
+  type ISchedulerRun,
+  type EodReportStatus,
+  type DeliveryStatus,
+} from './Eod.model.js';

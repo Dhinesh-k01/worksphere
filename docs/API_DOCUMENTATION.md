@@ -57,3 +57,12 @@ All responses follow a standard envelope:
 - `GET /audit-logs` (`audit.read`)
 - `GET /jobs/queues/stats`, `POST /jobs/bulk-import/employees`, `POST /jobs/reports`, `GET /jobs/:queueName/:jobId`
 - `POST /storage/presign-upload` — Pre-signed AWS S3 upload URL
+
+## Advanced Features (Leave Balances, Task Transitions, Chat, EOD, Reminders)
+
+The endpoints, socket events, permissions and behaviour changes added by the
+advanced feature set are documented in
+[`ADVANCED_FEATURES_PROGRESS.md`](../ADVANCED_FEATURES_PROGRESS.md#api-additions).
+Notable breaking change: `PATCH /api/v1/tasks/:id/status` now requires a
+`reason` (10–500 characters), and `PATCH /api/v1/tasks/:id` no longer accepts
+`status`.

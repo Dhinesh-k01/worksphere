@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   permissions: string[];
   menuKeys: string[];
   employeeId?: string;
+  mustChangePassword?: boolean;
 }
 
 declare global {
