@@ -10,6 +10,10 @@ export interface ITask extends Document {
   projectId: Types.ObjectId;
   assigneeId?: Types.ObjectId;
   reporterId: Types.ObjectId;
+  createdBy?: Types.ObjectId;
+  assignedBy?: Types.ObjectId;
+  taskManagerId?: Types.ObjectId;
+  collaboratorIds: Types.ObjectId[];
   priority: TaskPriority;
   status: TaskStatus;
   dueDate?: Date;
@@ -47,6 +51,24 @@ const taskSchema = new Schema<ITask>(
       ref: 'Employee',
       required: true,
     },
+    createdBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    assignedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'Employee',
+    },
+    taskManagerId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Employee',
+    },
+    collaboratorIds: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'Employee',
+      },
+    ],
     priority: {
       type: String,
       enum: ['low', 'medium', 'high', 'urgent'],
@@ -88,5 +110,8 @@ taskSchema.index({ dueDate: 1, status: 1 });
 taskSchema.index({ priority: 1, status: 1 });
 taskSchema.index({ reporterId: 1, status: 1 });
 taskSchema.index({ assigneeId: 1, completedAt: -1 });
+taskSchema.index({ assignedBy: 1 }, { sparse: true });
+taskSchema.index({ createdBy: 1 }, { sparse: true });
+taskSchema.index({ collaboratorIds: 1 });
 
 export const Task = model<ITask>('Task', taskSchema);

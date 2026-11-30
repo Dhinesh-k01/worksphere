@@ -33,6 +33,10 @@ export interface TaskLike {
   projectId: IdLike;
   assigneeId?: IdLike;
   reporterId?: IdLike;
+  createdBy?: IdLike;
+  assignedBy?: IdLike;
+  taskManagerId?: IdLike;
+  collaboratorIds?: IdLike[];
 }
 
 export interface ProjectRelation {
@@ -108,6 +112,9 @@ export class AccessService {
         { projectId: { $in: (projectIds as string[]).map((id) => new Types.ObjectId(id)) } },
         { assigneeId: empObjectId },
         { reporterId: empObjectId },
+        { assignedBy: empObjectId },
+        { taskManagerId: empObjectId },
+        { collaboratorIds: empObjectId },
       ],
     };
   }
@@ -117,7 +124,13 @@ export class AccessService {
     if (this.canViewAllProjects(user)) return true;
     const employeeId = await this.resolveEmployeeId(user);
     if (!employeeId) return false;
-    if (toIdString(task.assigneeId) === employeeId || toIdString(task.reporterId) === employeeId) {
+    if (
+      toIdString(task.assigneeId) === employeeId ||
+      toIdString(task.reporterId) === employeeId ||
+      toIdString(task.assignedBy) === employeeId ||
+      toIdString(task.taskManagerId) === employeeId ||
+      (task.collaboratorIds ?? []).some((c) => toIdString(c) === employeeId)
+    ) {
       return true;
     }
     const project = await Project.findById(toIdString(task.projectId), {
@@ -149,10 +162,74 @@ export class AccessService {
     const ids = [
       toIdString(task.assigneeId),
       toIdString(task.reporterId),
+      toIdString(task.assignedBy),
+      toIdString(task.taskManagerId),
+      ...(task.collaboratorIds ?? []).map((c) => toIdString(c)),
       toIdString(project?.managerId),
       toIdString(project?.teamLeaderId),
     ].filter((v): v is string => Boolean(v));
     return Array.from(new Set(ids));
+  }
+
+  /**
+   * Task ownership & edit permission check (Module 2):
+   * Only the task creator, task assigner/reporter, task manager, project manager,
+   * project team leader, or an admin with project.view_all may edit task details,
+   * reassign the task, or manage task collaborators.
+   */
+  async canEditTaskDetails(
+    user: AuthenticatedUser,
+    task: TaskLike | null
+  ): Promise<{ allowed: boolean; reason?: string }> {
+    if (!task) return { allowed: false, reason: 'Task not found' };
+    if (this.canViewAllProjects(user)) return { allowed: true };
+
+    if (task.createdBy && toIdString(task.createdBy) === user.userId) {
+      return { allowed: true };
+    }
+
+    const employeeId = await this.resolveEmployeeId(user);
+    if (!employeeId) {
+      return {
+        allowed: false,
+        reason: 'You do not have permission to edit this task. Please contact the task assigner or project manager.',
+      };
+    }
+
+    if (
+      toIdString(task.reporterId) === employeeId ||
+      toIdString(task.assignedBy) === employeeId ||
+      toIdString(task.taskManagerId) === employeeId
+    ) {
+      return { allowed: true };
+    }
+
+    const project = await Project.findById(toIdString(task.projectId), {
+      managerId: 1,
+      teamLeaderId: 1,
+    }).lean();
+    if (
+      project &&
+      (toIdString(project.managerId) === employeeId || toIdString(project.teamLeaderId) === employeeId)
+    ) {
+      return { allowed: true };
+    }
+
+    return {
+      allowed: false,
+      reason: 'You do not have permission to edit this task. Please contact the task assigner or project manager.',
+    };
+  }
+
+  async canManageProjectMembers(
+    user: AuthenticatedUser,
+    project: ProjectLike | null
+  ): Promise<boolean> {
+    if (!project) return false;
+    if (this.canViewAllProjects(user)) return true;
+    const employeeId = await this.resolveEmployeeId(user);
+    const relation = this.getProjectRelation(project, employeeId);
+    return relation.isManager || relation.isTeamLeader;
   }
 
   getProjectParticipantEmployeeIds(project: ProjectLike): string[] {

@@ -5,6 +5,15 @@ import { PaginationMeta } from './roleService';
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'todo' | 'in_progress' | 'in_review' | 'completed';
 
+export interface TaskPersonRef {
+  _id: string;
+  firstName: string;
+  lastName: string;
+  employeeCode: string;
+  profilePhotoUrl?: string;
+  designation?: string;
+}
+
 export interface TaskItem {
   _id: string;
   title: string;
@@ -17,29 +26,37 @@ export interface TaskItem {
     managerId?: string;
     teamLeaderId?: string;
   } | null;
-  assigneeId?: {
-    _id: string;
-    firstName: string;
-    lastName: string;
-    employeeCode: string;
-    profilePhotoUrl?: string;
-  } | null;
-  reporterId?: {
-    _id: string;
-    firstName: string;
-    lastName: string;
-    employeeCode: string;
-  };
+  assigneeId?: TaskPersonRef | null;
+  reporterId?: TaskPersonRef;
+  assignedBy?: TaskPersonRef | null;
+  taskManagerId?: TaskPersonRef | null;
+  collaboratorIds?: TaskPersonRef[];
   priority: TaskPriority;
   status: TaskStatus;
   dueDate?: string;
   completedAt?: string;
   estimatedHours?: number;
+  actualHours?: number;
   tags: string[];
   createdAt: string;
 }
 
+export interface TaskAssignmentHistoryEntry {
+  _id: string;
+  taskId: string;
+  action: 'assigned' | 'reassigned' | 'unassigned' | 'collaborator_added' | 'collaborator_removed';
+  previousAssigneeId?: TaskPersonRef | null;
+  newAssigneeId?: TaskPersonRef | null;
+  affectedEmployeeId?: TaskPersonRef | null;
+  changedByUserId?: { _id: string; firstName: string; lastName: string; email?: string } | null;
+  changedByEmployeeId?: TaskPersonRef | null;
+  reason?: string;
+  changedAt: string;
+}
+
 export interface TaskDetail extends TaskItem {
+  canEdit?: boolean;
+  assignmentHistory?: TaskAssignmentHistoryEntry[];
   comments: Array<{
     _id: string;
     content: string;
@@ -92,6 +109,7 @@ export interface TaskPayload {
   status: TaskStatus;
   dueDate?: string | null;
   estimatedHours?: number;
+  reassignmentReason?: string;
 }
 
 export const taskService = {
@@ -145,6 +163,28 @@ export const taskService = {
 
   async addComment(id: string, content: string) {
     const res = await apiClient.post(`/tasks/${id}/comments`, { content });
+    return res.data.data;
+  },
+
+  async getAssignmentHistory(id: string): Promise<TaskAssignmentHistoryEntry[]> {
+    const res = await apiClient.get<ApiEnvelope<TaskAssignmentHistoryEntry[]>>(
+      `/tasks/${id}/assignment-history`
+    );
+    return res.data.data;
+  },
+
+  async addCollaborator(id: string, employeeId: string, reason?: string): Promise<TaskItem> {
+    const res = await apiClient.post<ApiEnvelope<TaskItem>>(`/tasks/${id}/collaborators`, {
+      employeeId,
+      reason,
+    });
+    return res.data.data;
+  },
+
+  async removeCollaborator(id: string, employeeId: string): Promise<TaskItem> {
+    const res = await apiClient.delete<ApiEnvelope<TaskItem>>(
+      `/tasks/${id}/collaborators/${employeeId}`
+    );
     return res.data.data;
   },
 };

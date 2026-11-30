@@ -1,12 +1,15 @@
 import { Router } from 'express';
 import {
   addTaskAttachment,
+  addTaskCollaborator,
   addTaskComment,
   createTask,
   getTaskAllowedTransitions,
+  getTaskAssignmentHistory,
   getTaskById,
   getTaskStatusHistory,
   listTasks,
+  removeTaskCollaborator,
   updateTask,
   updateTaskStatus,
 } from '../controllers/task.controller.js';
@@ -17,9 +20,11 @@ import { validateRequest } from '../middlewares/validate.middleware.js';
 import { objectIdParamSchema } from '../validators/common.validator.js';
 import {
   addTaskAttachmentSchema,
+  addTaskCollaboratorSchema,
   addTaskCommentSchema,
   createTaskSchema,
   listTasksQuerySchema,
+  taskCollaboratorParamSchema,
   updateTaskSchema,
   updateTaskStatusSchema,
 } from '../validators/task.validator.js';
@@ -81,6 +86,24 @@ router.post(
   requirePermissions('task.update'),
   validateRequest({ params: objectIdParamSchema, body: addTaskAttachmentSchema }),
   addTaskAttachment
+);
+router.get(
+  '/:id/assignment-history',
+  requirePermissions('task.read'),
+  validateRequest({ params: objectIdParamSchema }),
+  getTaskAssignmentHistory
+);
+router.post(
+  '/:id/collaborators',
+  requirePermissions('task.update'),
+  validateRequest({ params: objectIdParamSchema, body: addTaskCollaboratorSchema }),
+  addTaskCollaborator
+);
+router.delete(
+  '/:id/collaborators/:employeeId',
+  requirePermissions('task.update'),
+  validateRequest({ params: taskCollaboratorParamSchema }),
+  removeTaskCollaborator
 );
 
 export default router;

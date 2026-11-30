@@ -60,15 +60,24 @@ export {
 } from './LeaveBalanceTransaction.model.js';
 export { TaskStatusHistory, type ITaskStatusHistory } from './TaskStatusHistory.model.js';
 export {
+  TaskAssignmentHistory,
+  type ITaskAssignmentHistory,
+  type TaskAssignmentAction,
+} from './TaskAssignmentHistory.model.js';
+export {
   Conversation,
   ConversationMember,
   Message,
+  MessageReaction,
+  SUPPORTED_REACTION_EMOJIS,
   type IConversation,
   type IConversationMember,
   type IMessage,
   type IMessageAttachment,
+  type IMessageReaction,
   type ConversationType,
   type MessageType,
+  type ReactionEmoji,
 } from './Chat.model.js';
 export {
   EodReport,

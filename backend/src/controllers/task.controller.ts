@@ -95,3 +95,29 @@ export const addTaskAttachment = asyncHandler(async (req: Request, res: Response
   );
   res.status(201).json(ApiResponse.success(attachment, 'Attachment added'));
 });
+
+export const getTaskAssignmentHistory = asyncHandler(async (req: Request, res: Response) => {
+  const history = await taskService.getAssignmentHistory(req.user!, req.params.id as string);
+  res.status(200).json(ApiResponse.success(history, 'Task assignment history fetched'));
+});
+
+export const addTaskCollaborator = asyncHandler(async (req: Request, res: Response) => {
+  const task = await taskService.addCollaborator(
+    req.params.id as string,
+    req.body.employeeId,
+    req.user!,
+    getMeta(req),
+    req.body.reason
+  );
+  res.status(200).json(ApiResponse.success(task, 'Collaborator added to task'));
+});
+
+export const removeTaskCollaborator = asyncHandler(async (req: Request, res: Response) => {
+  const task = await taskService.removeCollaborator(
+    req.params.id as string,
+    req.params.employeeId as string,
+    req.user!,
+    getMeta(req)
+  );
+  res.status(200).json(ApiResponse.success(task, 'Collaborator removed from task'));
+});

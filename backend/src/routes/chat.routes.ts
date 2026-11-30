@@ -1,12 +1,15 @@
 import { Router } from 'express';
 import { PERMISSIONS } from '../config/permissions.js';
 import {
+  getConversationMembers,
   getProjectConversation,
   getTaskConversation,
   getUnreadChatCount,
   listConversations,
   listMessages,
   markConversationRead,
+  reactToMessage,
+  removeMessageReaction,
   sendMessage,
 } from '../controllers/chat.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
@@ -16,7 +19,9 @@ import { validateRequest } from '../middlewares/validate.middleware.js';
 import {
   conversationIdParamSchema,
   listMessagesQuerySchema,
+  messageIdParamSchema,
   projectIdParamSchema,
+  reactToMessageSchema,
   sendMessageSchema,
   taskIdParamSchema,
 } from '../validators/chat.validator.js';
@@ -42,6 +47,12 @@ router.get(
   getTaskConversation
 );
 router.get(
+  '/conversations/:conversationId/members',
+  anyChat,
+  validateRequest({ params: conversationIdParamSchema }),
+  getConversationMembers
+);
+router.get(
   '/conversations/:conversationId/messages',
   anyChat,
   validateRequest({ params: conversationIdParamSchema, query: listMessagesQuerySchema }),
@@ -59,6 +70,19 @@ router.post(
   anyChat,
   validateRequest({ params: conversationIdParamSchema }),
   markConversationRead
+);
+router.post(
+  '/conversations/:conversationId/messages/:messageId/reactions',
+  anyChat,
+  chatRateLimiter,
+  validateRequest({ params: messageIdParamSchema, body: reactToMessageSchema }),
+  reactToMessage
+);
+router.delete(
+  '/conversations/:conversationId/messages/:messageId/reactions',
+  anyChat,
+  validateRequest({ params: messageIdParamSchema }),
+  removeMessageReaction
 );
 
 export default router;

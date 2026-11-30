@@ -7,6 +7,8 @@ export const createTaskSchema = z.object({
   projectId: objectIdSchema,
   assigneeId: objectIdSchema.optional().nullable(),
   reporterId: objectIdSchema.optional(),
+  taskManagerId: objectIdSchema.optional().nullable(),
+  collaboratorIds: z.array(objectIdSchema).optional().default([]),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional().default('medium'),
   status: z
     .enum(['todo', 'in_progress', 'in_review', 'completed'])
@@ -21,12 +23,25 @@ export const updateTaskSchema = z.object({
   title: z.string().trim().min(2).max(160).optional(),
   description: z.string().trim().max(2000).optional(),
   assigneeId: objectIdSchema.optional().nullable(),
+  taskManagerId: objectIdSchema.optional().nullable(),
+  collaboratorIds: z.array(objectIdSchema).optional(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
   status: z.enum(['todo', 'in_progress', 'in_review', 'completed']).optional(),
   dueDate: z.coerce.date().optional().nullable(),
   estimatedHours: z.number().nonnegative().optional(),
   actualHours: z.number().nonnegative().optional(),
   tags: z.array(z.string().trim().min(1)).optional(),
+  reassignmentReason: z.string().trim().max(500).optional(),
+});
+
+export const addTaskCollaboratorSchema = z.object({
+  employeeId: objectIdSchema,
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const taskCollaboratorParamSchema = z.object({
+  id: objectIdSchema,
+  employeeId: objectIdSchema,
 });
 
 const taskStatusEnum = z.enum(['todo', 'in_progress', 'in_review', 'completed']);

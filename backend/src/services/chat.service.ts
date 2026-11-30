@@ -6,20 +6,23 @@ import {
   ConversationMember,
   IConversation,
   Message,
+  MessageReaction,
   MessageType,
   Project,
+  ReactionEmoji,
   Task,
 } from '../models/index.js';
 import {
   emitToConversation,
   emitToUser,
   emitToUsers,
+  isUserOnline,
   registerConversationAuthorizer,
   registerProjectAuthorizer,
 } from '../sockets/socket.js';
 import { AuthenticatedUser } from '../types/auth.types.js';
 import { ApiError } from '../utils/ApiError.js';
-import { accessService } from './access.service.js';
+import { accessService, toIdString } from './access.service.js';
 import { ALLOWED_UPLOAD_MIME_TYPES, MAX_UPLOAD_SIZE_BYTES } from './storage.service.js';
 
 const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -59,6 +62,22 @@ const messagePopulate = {
   select: 'firstName lastName email employeeId',
   populate: { path: 'employeeId', select: 'profilePhotoUrl designation' },
 };
+
+export interface ReactionUserSummary {
+  userId: string;
+  name: string;
+  initials: string;
+  profilePhotoUrl?: string;
+  designation?: string;
+  department?: string;
+}
+
+export interface ReactionSummary {
+  emoji: ReactionEmoji;
+  count: number;
+  userIds: string[];
+  users: ReactionUserSummary[];
+}
 
 export class ChatService {
   constructor() {
@@ -132,6 +151,9 @@ export class ChatService {
       projectId: 1,
       assigneeId: 1,
       reporterId: 1,
+      assignedBy: 1,
+      taskManagerId: 1,
+      collaboratorIds: 1,
     }).lean();
     if (!task || !(await accessService.canAccessTaskDiscussion(user, task))) {
       throw new ApiError(404, 'Conversation not found');
@@ -186,6 +208,9 @@ export class ChatService {
       projectId: 1,
       assigneeId: 1,
       reporterId: 1,
+      assignedBy: 1,
+      taskManagerId: 1,
+      collaboratorIds: 1,
     }).lean();
     if (!task || !(await accessService.canAccessTaskDiscussion(user, task))) {
       throw new ApiError(404, 'Task discussion not found or you are not a participant');
@@ -260,6 +285,9 @@ export class ChatService {
           $or: [
             { assigneeId: empObjectId },
             { reporterId: empObjectId },
+            { assignedBy: empObjectId },
+            { taskManagerId: empObjectId },
+            { collaboratorIds: empObjectId },
             { projectId: { $in: ledProjects.map((p) => p._id) } },
           ],
         },
@@ -320,6 +348,11 @@ export class ChatService {
       .lean();
     const hasMore = docs.length > limit;
     const items = docs.slice(0, limit).reverse();
+    const reactionsMap = await this.buildReactionsMap(items.map((m) => m._id as Types.ObjectId));
+    const itemsWithReactions = items.map((m) => ({
+      ...m,
+      reactions: reactionsMap.get(String(m._id)) ?? [],
+    }));
 
     const readStates = await ConversationMember.find(
       { conversationId: conversation._id, userId: { $ne: user.userId } },
@@ -329,11 +362,78 @@ export class ChatService {
       .lean();
 
     return {
-      items,
+      items: itemsWithReactions,
       hasMore,
       nextCursor: hasMore && items.length > 0 ? String(items[0]._id) : null,
       readStates,
     };
+  }
+
+  private async buildReactionsMap(messageIds: Types.ObjectId[]): Promise<Map<string, ReactionSummary[]>> {
+    const map = new Map<string, ReactionSummary[]>();
+    if (messageIds.length === 0) return map;
+
+    const docs = await MessageReaction.find({ messageId: { $in: messageIds } })
+      .sort({ createdAt: 1 })
+      .populate({
+        path: 'userId',
+        select: 'firstName lastName employeeId',
+        populate: {
+          path: 'employeeId',
+          select: 'profilePhotoUrl designation departmentId',
+          populate: { path: 'departmentId', select: 'name' },
+        },
+      })
+      .lean();
+
+    const byMessageAndEmoji = new Map<string, Map<ReactionEmoji, ReactionSummary>>();
+
+    for (const doc of docs) {
+      const msgId = String(doc.messageId);
+      const userObj = doc.userId as unknown as {
+        _id?: Types.ObjectId;
+        firstName?: string;
+        lastName?: string;
+        employeeId?: {
+          profilePhotoUrl?: string;
+          designation?: string;
+          departmentId?: { name?: string };
+        } | null;
+      } | null;
+      if (!userObj?._id) continue;
+
+      const uid = String(userObj._id);
+      const firstName = userObj.firstName ?? '';
+      const lastName = userObj.lastName ?? '';
+      const name = `${firstName} ${lastName}`.trim() || 'Team Member';
+      const initials = `${firstName[0] ?? ''}${lastName[0] ?? ''}`.toUpperCase() || '?';
+
+      let emojiMap = byMessageAndEmoji.get(msgId);
+      if (!emojiMap) {
+        emojiMap = new Map();
+        byMessageAndEmoji.set(msgId, emojiMap);
+      }
+      let summary = emojiMap.get(doc.emoji);
+      if (!summary) {
+        summary = { emoji: doc.emoji, count: 0, userIds: [], users: [] };
+        emojiMap.set(doc.emoji, summary);
+      }
+      summary.count += 1;
+      summary.userIds.push(uid);
+      summary.users.push({
+        userId: uid,
+        name,
+        initials,
+        profilePhotoUrl: userObj.employeeId?.profilePhotoUrl,
+        designation: userObj.employeeId?.designation,
+        department: userObj.employeeId?.departmentId?.name,
+      });
+    }
+
+    for (const [msgId, emojiMap] of byMessageAndEmoji.entries()) {
+      map.set(msgId, Array.from(emojiMap.values()));
+    }
+    return map;
   }
 
   private validateMessage(input: SendMessageInput) {
@@ -411,9 +511,10 @@ export class ChatService {
     ]);
 
     const populated = await Message.findById(created._id).populate(messagePopulate).lean();
+    const messageWithReactions = populated ? { ...populated, reactions: [] as ReactionSummary[] } : populated;
     emitToConversation(String(conversation._id), 'chat:message', {
       conversationId: String(conversation._id),
-      message: populated,
+      message: messageWithReactions,
     });
 
     const others = participantUserIds.filter((id) => id !== user.userId);
@@ -428,7 +529,106 @@ export class ChatService {
       createdAt: created.createdAt,
     });
 
-    return populated;
+    return messageWithReactions;
+  }
+
+  async toggleReaction(
+    user: AuthenticatedUser,
+    conversationId: string,
+    messageId: string,
+    emoji: ReactionEmoji
+  ) {
+    const { conversation } = await this.authorize(user, conversationId);
+    const msg = await Message.findOne(
+      { _id: messageId, conversationId: conversation._id },
+      { _id: 1 }
+    ).lean();
+    if (!msg) throw new ApiError(404, 'Message not found');
+
+    const existing = await MessageReaction.findOne({
+      messageId: msg._id,
+      userId: user.userId,
+    });
+
+    let action: 'added' | 'updated' | 'removed';
+    if (existing) {
+      if (existing.emoji === emoji) {
+        await MessageReaction.deleteOne({ _id: existing._id });
+        action = 'removed';
+      } else {
+        existing.emoji = emoji;
+        await existing.save();
+        action = 'updated';
+      }
+    } else {
+      try {
+        await MessageReaction.create({
+          messageId: msg._id,
+          conversationId: conversation._id,
+          userId: user.userId,
+          emoji,
+        });
+        action = 'added';
+      } catch (err) {
+        if (!isDuplicateKeyError(err)) throw err;
+        await MessageReaction.updateOne(
+          { messageId: msg._id, userId: user.userId },
+          { $set: { emoji } }
+        );
+        action = 'updated';
+      }
+    }
+
+    const reactionsMap = await this.buildReactionsMap([msg._id as Types.ObjectId]);
+    const reactions = reactionsMap.get(String(msg._id)) ?? [];
+
+    emitToConversation(String(conversation._id), 'message:reaction:updated', {
+      conversationId: String(conversation._id),
+      messageId: String(msg._id),
+      reactions,
+      actorUserId: user.userId,
+      emoji,
+      action,
+    });
+
+    return {
+      conversationId: String(conversation._id),
+      messageId: String(msg._id),
+      reactions,
+      action,
+    };
+  }
+
+  async removeReaction(
+    user: AuthenticatedUser,
+    conversationId: string,
+    messageId: string
+  ) {
+    const { conversation } = await this.authorize(user, conversationId);
+    const msg = await Message.findOne(
+      { _id: messageId, conversationId: conversation._id },
+      { _id: 1 }
+    ).lean();
+    if (!msg) throw new ApiError(404, 'Message not found');
+
+    await MessageReaction.deleteOne({ messageId: msg._id, userId: user.userId });
+    const reactionsMap = await this.buildReactionsMap([msg._id as Types.ObjectId]);
+    const reactions = reactionsMap.get(String(msg._id)) ?? [];
+
+    emitToConversation(String(conversation._id), 'message:reaction:updated', {
+      conversationId: String(conversation._id),
+      messageId: String(msg._id),
+      reactions,
+      actorUserId: user.userId,
+      action: 'removed',
+    });
+
+    return {
+      conversationId: String(conversation._id),
+      messageId: String(msg._id),
+      reactions,
+      action: 'removed' as const,
+    };
   }
 
   async markRead(user: AuthenticatedUser, conversationId: string) {
@@ -453,6 +653,227 @@ export class ChatService {
     const totalUnread = await this.getTotalUnread(user);
     emitToUser(user.userId, 'chat:unread', { totalUnread });
     return { lastReadAt, totalUnread };
+  }
+
+  async getConversationMembers(user: AuthenticatedUser, conversationId: string) {
+    const { conversation } = await this.authorize(user, conversationId);
+
+    type PopulatedEmployee = {
+      _id: Types.ObjectId;
+      firstName?: string;
+      lastName?: string;
+      employeeCode?: string;
+      designation?: string;
+      profilePhotoUrl?: string;
+      userId?: Types.ObjectId;
+      departmentId?: { _id?: Types.ObjectId; name?: string } | null;
+    } | null;
+
+    const empPopulate = (path: string) => ({
+      path,
+      select: 'firstName lastName employeeCode designation profilePhotoUrl userId departmentId',
+      populate: { path: 'departmentId', select: 'name' },
+    });
+
+    const mapMember = (
+      emp: PopulatedEmployee,
+      role: string,
+      userMap: Map<string, string>,
+      extras?: { isProjectManager?: boolean; isTeamLeader?: boolean; isTaskAssigner?: boolean; isAssignee?: boolean; isCollaborator?: boolean; isTaskManager?: boolean }
+    ) => {
+      if (!emp?._id) return null;
+      const empId = String(emp._id);
+      const firstName = emp.firstName ?? '';
+      const lastName = emp.lastName ?? '';
+      const name = `${firstName} ${lastName}`.trim() || 'Team Member';
+      const initials = `${firstName[0] ?? ''}${lastName[0] ?? ''}`.toUpperCase() || '?';
+      const uid = userMap.get(empId) ?? (emp.userId ? String(emp.userId) : undefined);
+      return {
+        employeeId: empId,
+        userId: uid,
+        name,
+        initials,
+        employeeCode: emp.employeeCode ?? '',
+        profilePhotoUrl: emp.profilePhotoUrl,
+        designation: emp.designation,
+        department: emp.departmentId?.name,
+        role,
+        isOnline: uid ? isUserOnline(uid) : false,
+        ...extras,
+      };
+    };
+
+    if (conversation.conversationType === 'project') {
+      const project = await Project.findById(conversation.projectId)
+        .select('name code description status managerId teamLeaderId memberIds')
+        .populate([
+          empPopulate('managerId'),
+          empPopulate('teamLeaderId'),
+          empPopulate('memberIds'),
+        ])
+        .lean();
+      if (!project) throw new ApiError(404, 'Project not found');
+
+      const manager = project.managerId as unknown as PopulatedEmployee;
+      const teamLeader = project.teamLeaderId as unknown as PopulatedEmployee;
+      const rawMembers = (project.memberIds as unknown as PopulatedEmployee[]) ?? [];
+
+      const allEmpIds = [
+        manager?._id ? String(manager._id) : '',
+        teamLeader?._id ? String(teamLeader._id) : '',
+        ...rawMembers.map((m) => (m?._id ? String(m._id) : '')),
+      ].filter(Boolean);
+      const userMap = await accessService.employeeIdsToUserIds(allEmpIds);
+
+      const seen = new Set<string>();
+      const members: NonNullable<ReturnType<typeof mapMember>>[] = [];
+
+      const pushUnique = (emp: PopulatedEmployee, role: string, extras?: Parameters<typeof mapMember>[3]) => {
+        if (!emp?._id) return;
+        const id = String(emp._id);
+        if (seen.has(id)) return;
+        seen.add(id);
+        const mapped = mapMember(emp, role, userMap, extras);
+        if (mapped) members.push(mapped);
+      };
+
+      pushUnique(manager, 'Project Manager', { isProjectManager: true });
+      pushUnique(teamLeader, 'Team Leader', { isTeamLeader: true });
+      for (const m of rawMembers) {
+        pushUnique(m, 'Member');
+      }
+
+      const actorEmpId = await accessService.resolveEmployeeId(user);
+      const currentUserMember = actorEmpId ? members.find((m) => m.employeeId === actorEmpId) : undefined;
+      const canManageMembers = await accessService.canManageProjectMembers(user, {
+        _id: project._id,
+        managerId: manager?._id,
+        teamLeaderId: teamLeader?._id,
+        memberIds: rawMembers.map((m) => m?._id).filter(Boolean) as Types.ObjectId[],
+      });
+
+      return {
+        conversationId: String(conversation._id),
+        conversationType: 'project' as const,
+        project: {
+          _id: String(project._id),
+          name: project.name,
+          code: project.code,
+          description: project.description ?? '',
+          status: project.status,
+        },
+        task: null,
+        totalMembers: members.length,
+        currentUserRole: currentUserMember?.role ?? (canManageMembers ? 'Admin' : 'Observer'),
+        canManageMembers,
+        members,
+      };
+    }
+
+    const task = await Task.findById(conversation.taskId)
+      .select('title status priority projectId assigneeId reporterId assignedBy taskManagerId collaboratorIds')
+      .populate([
+        empPopulate('assigneeId'),
+        empPopulate('reporterId'),
+        empPopulate('assignedBy'),
+        empPopulate('taskManagerId'),
+        empPopulate('collaboratorIds'),
+      ])
+      .lean();
+    if (!task) throw new ApiError(404, 'Task not found');
+
+    const project = await Project.findById(task.projectId)
+      .select('name code description status managerId teamLeaderId')
+      .populate([empPopulate('managerId'), empPopulate('teamLeaderId')])
+      .lean();
+
+    const assignee = task.assigneeId as unknown as PopulatedEmployee;
+    const assigner = (task.assignedBy ?? task.reporterId) as unknown as PopulatedEmployee;
+    const taskManager = task.taskManagerId as unknown as PopulatedEmployee;
+    const collaborators = (task.collaboratorIds as unknown as PopulatedEmployee[]) ?? [];
+    const projManager = (project?.managerId ?? null) as unknown as PopulatedEmployee;
+    const projLeader = (project?.teamLeaderId ?? null) as unknown as PopulatedEmployee;
+
+    const allEmpIds = [
+      assignee?._id ? String(assignee._id) : '',
+      assigner?._id ? String(assigner._id) : '',
+      taskManager?._id ? String(taskManager._id) : '',
+      projManager?._id ? String(projManager._id) : '',
+      projLeader?._id ? String(projLeader._id) : '',
+      ...collaborators.map((c) => (c?._id ? String(c._id) : '')),
+    ].filter(Boolean);
+    const userMap = await accessService.employeeIdsToUserIds(allEmpIds);
+
+    const byEmp = new Map<string, NonNullable<ReturnType<typeof mapMember>> & { roles: string[] }>();
+    const addRole = (
+      emp: PopulatedEmployee,
+      roleLabel: string,
+      flag?: keyof NonNullable<ReturnType<typeof mapMember>>
+    ) => {
+      if (!emp?._id) return;
+      const id = String(emp._id);
+      let existing = byEmp.get(id);
+      if (!existing) {
+        const base = mapMember(emp, roleLabel, userMap);
+        if (!base) return;
+        existing = { ...base, roles: [roleLabel] };
+        byEmp.set(id, existing);
+      } else if (!existing.roles.includes(roleLabel)) {
+        existing.roles.push(roleLabel);
+        existing.role = existing.roles.join(' · ');
+      }
+      if (flag) {
+        (existing as Record<string, unknown>)[flag] = true;
+      }
+    };
+
+    addRole(projManager, 'Project Manager', 'isProjectManager');
+    addRole(projLeader, 'Team Leader', 'isTeamLeader');
+    addRole(taskManager, 'Task Manager', 'isTaskManager');
+    addRole(assigner, 'Task Assigner', 'isTaskAssigner');
+    addRole(assignee, 'Assignee', 'isAssignee');
+    for (const c of collaborators) {
+      addRole(c, 'Collaborator', 'isCollaborator');
+    }
+
+    const members = Array.from(byEmp.values());
+    const actorEmpId = await accessService.resolveEmployeeId(user);
+    const currentUserMember = actorEmpId ? members.find((m) => m.employeeId === actorEmpId) : undefined;
+    const editPerm = await accessService.canEditTaskDetails(user, {
+      _id: task._id,
+      projectId: task.projectId,
+      assigneeId: assignee?._id,
+      reporterId: (task.reporterId as unknown as PopulatedEmployee)?._id,
+      assignedBy: (task.assignedBy as unknown as PopulatedEmployee)?._id,
+      taskManagerId: taskManager?._id,
+      collaboratorIds: collaborators.map((c) => c?._id).filter(Boolean) as Types.ObjectId[],
+    });
+
+    return {
+      conversationId: String(conversation._id),
+      conversationType: 'task' as const,
+      project: project
+        ? {
+            _id: String(project._id),
+            name: project.name,
+            code: project.code,
+            description: project.description ?? '',
+            status: project.status,
+          }
+        : null,
+      task: {
+        _id: String(task._id),
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        assignerName: assigner ? `${assigner.firstName ?? ''} ${assigner.lastName ?? ''}`.trim() : null,
+        assigneeName: assignee ? `${assignee.firstName ?? ''} ${assignee.lastName ?? ''}`.trim() : null,
+      },
+      totalMembers: members.length,
+      currentUserRole: currentUserMember?.role ?? (editPerm.allowed ? 'Manager' : 'Participant'),
+      canManageMembers: editPerm.allowed,
+      members,
+    };
   }
 }
 

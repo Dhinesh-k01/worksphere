@@ -1,9 +1,18 @@
 import { z } from 'zod';
+import { SUPPORTED_REACTION_EMOJIS } from '../models/Chat.model.js';
 import { objectIdSchema } from './common.validator.js';
 
 export const conversationIdParamSchema = z.object({ conversationId: objectIdSchema });
+export const messageIdParamSchema = z.object({
+  conversationId: objectIdSchema,
+  messageId: objectIdSchema,
+});
 export const projectIdParamSchema = z.object({ projectId: objectIdSchema });
 export const taskIdParamSchema = z.object({ taskId: objectIdSchema });
+
+export const reactToMessageSchema = z.object({
+  emoji: z.enum(SUPPORTED_REACTION_EMOJIS),
+});
 
 export const listMessagesQuerySchema = z.object({
   before: objectIdSchema.optional(),

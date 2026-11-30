@@ -1,14 +1,18 @@
+import { Types } from 'mongoose';
+import { Conversation, Employee, Task } from '../models/index.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { departmentRepository } from '../repositories/department.repository.js';
 import { employeeRepository } from '../repositories/employee.repository.js';
 import { projectRepository } from '../repositories/project.repository.js';
+import { emitToConversation, emitToProject, emitToUsers } from '../sockets/socket.js';
 import { AuthenticatedUser } from '../types/auth.types.js';
 import { PaginationOptions } from '../types/pagination.types.js';
 import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex } from '../utils/regex.js';
-import { accessService } from './access.service.js';
+import { accessService, toIdString } from './access.service.js';
 import { RequestMeta } from './auth.service.js';
 import { cacheService } from './cache.service.js';
+import { notificationService } from './notification.service.js';
 
 export class ProjectService {
   private async validateProjectReferences(input: {
@@ -233,6 +237,225 @@ export class ProjectService {
 
     await cacheService.invalidatePattern('ws:dashboard:*');
     return projectRepository.findByIdWithRelations(id);
+  }
+
+  async listEligibleMembers(
+    projectId: string,
+    actor: AuthenticatedUser,
+    search?: string
+  ) {
+    const existing = await projectRepository.findById(projectId);
+    if (!existing || !(await accessService.canAccessProject(actor, existing as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+    if (!(await accessService.canManageProjectMembers(actor, existing as never))) {
+      throw new ApiError(403, 'You do not have permission to manage project members');
+    }
+
+    const currentIds = accessService
+      .getProjectParticipantEmployeeIds(existing as never)
+      .map((id) => new Types.ObjectId(id));
+
+    const filter: Record<string, unknown> = {
+      _id: { $nin: currentIds },
+      employmentStatus: { $ne: 'terminated' },
+    };
+    if (search && search.trim()) {
+      const pattern = escapeRegex(search.trim());
+      filter.$or = [
+        { firstName: { $regex: pattern, $options: 'i' } },
+        { lastName: { $regex: pattern, $options: 'i' } },
+        { employeeCode: { $regex: pattern, $options: 'i' } },
+        { email: { $regex: pattern, $options: 'i' } },
+      ];
+    }
+
+    return Employee.find(filter)
+      .select('firstName lastName employeeCode email designation profilePhotoUrl departmentId')
+      .populate({ path: 'departmentId', select: 'name' })
+      .sort({ firstName: 1, lastName: 1 })
+      .limit(30)
+      .lean();
+  }
+
+  async addMembers(
+    projectId: string,
+    employeeIds: string[],
+    actor: AuthenticatedUser,
+    meta: RequestMeta
+  ) {
+    const existing = await projectRepository.findById(projectId);
+    if (!existing || !(await accessService.canAccessProject(actor, existing as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+    if (!(await accessService.canManageProjectMembers(actor, existing as never))) {
+      throw new ApiError(403, 'Only authorized project managers or team leaders can add members');
+    }
+
+    const uniqueIds = Array.from(new Set(employeeIds));
+    const foundEmployees = await Employee.find(
+      { _id: { $in: uniqueIds.map((id) => new Types.ObjectId(id)) } },
+      { _id: 1, firstName: 1, lastName: 1 }
+    ).lean();
+    if (foundEmployees.length !== uniqueIds.length) {
+      throw new ApiError(400, 'One or more employee IDs are invalid');
+    }
+
+    const currentMemberIds = new Set(
+      ((existing.memberIds as unknown[] | undefined) ?? []).map((m) => toIdString(m as never))
+    );
+    const managerId = toIdString(existing.managerId as never);
+    const leaderId = toIdString(existing.teamLeaderId as never);
+    const newlyAdded = uniqueIds.filter(
+      (id) => !currentMemberIds.has(id) && id !== managerId && id !== leaderId
+    );
+
+    if (newlyAdded.length === 0) {
+      return projectRepository.findByIdWithRelations(projectId);
+    }
+
+    await projectRepository.updateById(projectId, {
+      $addToSet: { memberIds: { $each: newlyAdded.map((id) => new Types.ObjectId(id)) } },
+    });
+
+    await auditLogRepository.create({
+      actorUserId: actor.userId as unknown as never,
+      action: 'project.member_add',
+      entityType: 'Project',
+      entityId: projectId as unknown as never,
+      metadata: {
+        addedEmployeeIds: newlyAdded,
+        projectName: existing.name,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    const userMap = await accessService.employeeIdsToUserIds(newlyAdded);
+    const recipientUserIds = Array.from(new Set(userMap.values())).filter(
+      (uid) => uid !== actor.userId
+    );
+    await Promise.all(
+      recipientUserIds.map((recipientUserId) =>
+        notificationService.notifyUser({
+          recipientUserId,
+          title: 'Added to Project Team',
+          message: `You have been added to project ${existing.name as string} (${existing.code as string}).`,
+          type: 'project_assigned',
+          entityType: 'Project',
+          entityId: projectId,
+          actionUrl: `/chat?projectId=${projectId}`,
+          actionLabel: 'Open Project Chat',
+        })
+      )
+    );
+
+    const conv = await Conversation.findOne(
+      { conversationType: 'project', projectId: new Types.ObjectId(projectId) },
+      { _id: 1 }
+    ).lean();
+    const eventPayload = {
+      projectId,
+      conversationId: conv ? String(conv._id) : null,
+      addedEmployeeIds: newlyAdded,
+    };
+    emitToProject(projectId, 'project:member:added', eventPayload);
+    emitToProject(projectId, 'project:members:updated', eventPayload);
+    if (conv) {
+      emitToConversation(String(conv._id), 'project:member:added', eventPayload);
+      emitToConversation(String(conv._id), 'project:members:updated', eventPayload);
+      emitToConversation(String(conv._id), 'conversation:member:updated', eventPayload);
+    }
+    emitToUsers(recipientUserIds, 'conversation:member:updated', eventPayload);
+
+    await cacheService.invalidatePattern('ws:dashboard:*');
+    return projectRepository.findByIdWithRelations(projectId);
+  }
+
+  async removeMember(
+    projectId: string,
+    employeeId: string,
+    actor: AuthenticatedUser,
+    meta: RequestMeta
+  ) {
+    const existing = await projectRepository.findById(projectId);
+    if (!existing || !(await accessService.canAccessProject(actor, existing as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+    if (!(await accessService.canManageProjectMembers(actor, existing as never))) {
+      throw new ApiError(403, 'Only authorized project managers or administrators can remove members');
+    }
+
+    if (
+      toIdString(existing.managerId as never) === employeeId ||
+      toIdString(existing.teamLeaderId as never) === employeeId
+    ) {
+      throw new ApiError(
+        400,
+        'Cannot remove the Project Manager or Team Leader directly. Reassign their role first.'
+      );
+    }
+
+    const activeTasks = await Task.find(
+      {
+        projectId: new Types.ObjectId(projectId),
+        assigneeId: new Types.ObjectId(employeeId),
+        status: { $ne: 'completed' },
+      },
+      { title: 1 }
+    ).lean();
+    if (activeTasks.length > 0) {
+      throw new ApiError(
+        409,
+        `Cannot remove this member because they have ${activeTasks.length} active assigned task(s) in this project. Reassign their tasks first.`
+      );
+    }
+
+    await projectRepository.updateById(projectId, {
+      $pull: { memberIds: new Types.ObjectId(employeeId) },
+    });
+
+    await auditLogRepository.create({
+      actorUserId: actor.userId as unknown as never,
+      action: 'project.member_remove',
+      entityType: 'Project',
+      entityId: projectId as unknown as never,
+      metadata: {
+        removedEmployeeId: employeeId,
+        projectName: existing.name,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    const userMap = await accessService.employeeIdsToUserIds([employeeId]);
+    const removedUserId = userMap.get(employeeId);
+
+    const conv = await Conversation.findOne(
+      { conversationType: 'project', projectId: new Types.ObjectId(projectId) },
+      { _id: 1 }
+    ).lean();
+    const eventPayload = {
+      projectId,
+      conversationId: conv ? String(conv._id) : null,
+      removedEmployeeId: employeeId,
+    };
+    emitToProject(projectId, 'project:member:removed', eventPayload);
+    emitToProject(projectId, 'project:members:updated', eventPayload);
+    if (conv) {
+      emitToConversation(String(conv._id), 'project:member:removed', eventPayload);
+      emitToConversation(String(conv._id), 'project:members:updated', eventPayload);
+      emitToConversation(String(conv._id), 'conversation:member:updated', eventPayload);
+    }
+    if (removedUserId) {
+      emitToUsers([removedUserId], 'conversation:member:updated', {
+        ...eventPayload,
+        revoked: true,
+      });
+    }
+
+    await cacheService.invalidatePattern('ws:dashboard:*');
+    return projectRepository.findByIdWithRelations(projectId);
   }
 
   async addAttachment(

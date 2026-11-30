@@ -14,6 +14,20 @@ import { Document, Schema, Types, model } from 'mongoose';
 export type ConversationType = 'project' | 'task';
 export type MessageType = 'text' | 'image' | 'file';
 
+export const SUPPORTED_REACTION_EMOJIS = [
+  '👍',
+  '❤️',
+  '😂',
+  '😮',
+  '😢',
+  '🙏',
+  '👏',
+  '🔥',
+  '🎉',
+] as const;
+
+export type ReactionEmoji = (typeof SUPPORTED_REACTION_EMOJIS)[number];
+
 export interface IConversation extends Document {
   conversationType: ConversationType;
   projectId: Types.ObjectId;
@@ -137,3 +151,29 @@ messageSchema.index({ conversationId: 1, createdAt: -1, _id: -1 });
 messageSchema.index({ senderId: 1, createdAt: -1 });
 
 export const Message = model<IMessage>('Message', messageSchema);
+
+export interface IMessageReaction extends Document {
+  messageId: Types.ObjectId;
+  conversationId: Types.ObjectId;
+  userId: Types.ObjectId;
+  emoji: ReactionEmoji;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const messageReactionSchema = new Schema<IMessageReaction>(
+  {
+    messageId: { type: Schema.Types.ObjectId, ref: 'Message', required: true },
+    conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation', required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    emoji: { type: String, enum: SUPPORTED_REACTION_EMOJIS, required: true },
+  },
+  { timestamps: true, collection: 'message_reactions' }
+);
+
+// Enforce at most one active reaction per user per message.
+messageReactionSchema.index({ messageId: 1, userId: 1 }, { unique: true });
+messageReactionSchema.index({ conversationId: 1, messageId: 1 });
+messageReactionSchema.index({ userId: 1 });
+
+export const MessageReaction = model<IMessageReaction>('MessageReaction', messageReactionSchema);

@@ -5,6 +5,36 @@ import { ApiEnvelope } from './healthService';
 export type ConversationType = 'project' | 'task';
 export type MessageType = 'text' | 'image' | 'file';
 
+export const SUPPORTED_REACTION_EMOJIS = [
+  '👍',
+  '❤️',
+  '😂',
+  '😮',
+  '😢',
+  '🙏',
+  '👏',
+  '🔥',
+  '🎉',
+] as const;
+
+export type ReactionEmoji = (typeof SUPPORTED_REACTION_EMOJIS)[number];
+
+export interface ReactionUserSummary {
+  userId: string;
+  name: string;
+  initials: string;
+  profilePhotoUrl?: string;
+  designation?: string;
+  department?: string;
+}
+
+export interface ReactionSummary {
+  emoji: ReactionEmoji;
+  count: number;
+  userIds: string[];
+  users: ReactionUserSummary[];
+}
+
 export interface ConversationItem {
   _id: string;
   conversationType: ConversationType;
@@ -42,6 +72,7 @@ export interface ChatMessage {
     mimeType: string;
     sizeBytes: number;
   };
+  reactions?: ReactionSummary[];
   createdAt: string;
 }
 
@@ -56,6 +87,49 @@ export interface MessagePage {
   hasMore: boolean;
   nextCursor: string | null;
   readStates: ReadState[];
+}
+
+export interface ConversationMemberInfo {
+  employeeId: string;
+  userId?: string;
+  name: string;
+  initials: string;
+  employeeCode: string;
+  profilePhotoUrl?: string;
+  designation?: string;
+  department?: string;
+  role: string;
+  isOnline: boolean;
+  isProjectManager?: boolean;
+  isTeamLeader?: boolean;
+  isTaskAssigner?: boolean;
+  isAssignee?: boolean;
+  isCollaborator?: boolean;
+  isTaskManager?: boolean;
+}
+
+export interface ConversationMembersResponse {
+  conversationId: string;
+  conversationType: ConversationType;
+  project: {
+    _id: string;
+    name: string;
+    code: string;
+    description?: string;
+    status: string;
+  } | null;
+  task: {
+    _id: string;
+    title: string;
+    status: string;
+    priority: string;
+    assignerName?: string | null;
+    assigneeName?: string | null;
+  } | null;
+  totalMembers: number;
+  currentUserRole: string;
+  canManageMembers: boolean;
+  members: ConversationMemberInfo[];
 }
 
 export const CHAT_ALLOWED_MIME = [
@@ -123,6 +197,54 @@ export const chatService = {
   async markRead(conversationId: string): Promise<{ totalUnread: number }> {
     const res = await apiClient.post<ApiEnvelope<{ totalUnread: number }>>(
       `/chat/conversations/${conversationId}/read`
+    );
+    return res.data.data;
+  },
+
+  async toggleReaction(
+    conversationId: string,
+    messageId: string,
+    emoji: ReactionEmoji
+  ): Promise<{
+    conversationId: string;
+    messageId: string;
+    reactions: ReactionSummary[];
+    action: 'added' | 'updated' | 'removed';
+  }> {
+    const res = await apiClient.post<
+      ApiEnvelope<{
+        conversationId: string;
+        messageId: string;
+        reactions: ReactionSummary[];
+        action: 'added' | 'updated' | 'removed';
+      }>
+    >(`/chat/conversations/${conversationId}/messages/${messageId}/reactions`, { emoji });
+    return res.data.data;
+  },
+
+  async removeReaction(
+    conversationId: string,
+    messageId: string
+  ): Promise<{
+    conversationId: string;
+    messageId: string;
+    reactions: ReactionSummary[];
+    action: 'removed';
+  }> {
+    const res = await apiClient.delete<
+      ApiEnvelope<{
+        conversationId: string;
+        messageId: string;
+        reactions: ReactionSummary[];
+        action: 'removed';
+      }>
+    >(`/chat/conversations/${conversationId}/messages/${messageId}/reactions`);
+    return res.data.data;
+  },
+
+  async getConversationMembers(conversationId: string): Promise<ConversationMembersResponse> {
+    const res = await apiClient.get<ApiEnvelope<ConversationMembersResponse>>(
+      `/chat/conversations/${conversationId}/members`
     );
     return res.data.data;
   },

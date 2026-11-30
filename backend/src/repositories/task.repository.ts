@@ -14,8 +14,11 @@ export class TaskRepository extends BaseRepository<ITask> {
     return this.findPaginated(filter, pagination, {
       populate: [
         { path: 'projectId', select: 'name code status managerId teamLeaderId' },
-        { path: 'assigneeId', select: 'firstName lastName employeeCode profilePhotoUrl' },
+        { path: 'assigneeId', select: 'firstName lastName employeeCode profilePhotoUrl designation' },
         { path: 'reporterId', select: 'firstName lastName employeeCode' },
+        { path: 'assignedBy', select: 'firstName lastName employeeCode designation' },
+        { path: 'taskManagerId', select: 'firstName lastName employeeCode designation' },
+        { path: 'collaboratorIds', select: 'firstName lastName employeeCode profilePhotoUrl designation' },
       ],
     });
   }
@@ -24,8 +27,11 @@ export class TaskRepository extends BaseRepository<ITask> {
     return this.findById(id, {
       populate: [
         { path: 'projectId', select: 'name code status managerId teamLeaderId' },
-        { path: 'assigneeId', select: 'firstName lastName employeeCode email profilePhotoUrl' },
-        { path: 'reporterId', select: 'firstName lastName employeeCode email' },
+        { path: 'assigneeId', select: 'firstName lastName employeeCode email profilePhotoUrl designation' },
+        { path: 'reporterId', select: 'firstName lastName employeeCode email designation' },
+        { path: 'assignedBy', select: 'firstName lastName employeeCode email designation' },
+        { path: 'taskManagerId', select: 'firstName lastName employeeCode email designation' },
+        { path: 'collaboratorIds', select: 'firstName lastName employeeCode email profilePhotoUrl designation' },
       ],
     });
   }

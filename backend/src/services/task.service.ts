@@ -1,17 +1,18 @@
-import { Project, TaskStatus } from '../models/index.js';
+import { Types } from 'mongoose';
+import { Conversation, Project, TaskAssignmentHistory, TaskStatus } from '../models/index.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { employeeRepository } from '../repositories/employee.repository.js';
 import { projectRepository } from '../repositories/project.repository.js';
 import { taskRepository } from '../repositories/task.repository.js';
 import { taskAttachmentRepository } from '../repositories/taskAttachment.repository.js';
 import { taskCommentRepository } from '../repositories/taskComment.repository.js';
-import { emitToProject } from '../sockets/socket.js';
+import { emitToConversation, emitToProject } from '../sockets/socket.js';
 import { notificationService } from './notification.service.js';
 import { AuthenticatedUser } from '../types/auth.types.js';
 import { PaginationOptions } from '../types/pagination.types.js';
 import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex } from '../utils/regex.js';
-import { accessService } from './access.service.js';
+import { accessService, toIdString } from './access.service.js';
 import { RequestMeta } from './auth.service.js';
 import { cacheService } from './cache.service.js';
 import { taskStatusService } from './taskStatus.service.js';
@@ -114,16 +115,38 @@ export class TaskService {
   }
 
   async getTaskById(user: AuthenticatedUser, id: string) {
-    await this.getAccessibleTaskOrThrow(user, id);
+    const rawTask = await this.getAccessibleTaskOrThrow(user, id);
     const task = await taskRepository.findByIdWithRelations(id);
     if (!task) {
       throw new ApiError(404, 'Task not found');
     }
-    const [comments, attachments] = await Promise.all([
+    const [comments, attachments, editPermission, assignmentHistory] = await Promise.all([
       taskCommentRepository.findByTaskId(id),
       taskAttachmentRepository.findByTaskId(id),
+      accessService.canEditTaskDetails(user, rawTask as never),
+      this.getAssignmentHistory(user, id),
     ]);
-    return { ...task, comments, attachments };
+    return {
+      ...task,
+      comments,
+      attachments,
+      canEdit: editPermission.allowed,
+      assignmentHistory,
+    };
+  }
+
+  async getAssignmentHistory(user: AuthenticatedUser, taskId: string) {
+    await this.getAccessibleTaskOrThrow(user, taskId);
+    return TaskAssignmentHistory.find({ taskId })
+      .sort({ changedAt: -1 })
+      .populate([
+        { path: 'previousAssigneeId', select: 'firstName lastName employeeCode designation' },
+        { path: 'newAssigneeId', select: 'firstName lastName employeeCode designation' },
+        { path: 'affectedEmployeeId', select: 'firstName lastName employeeCode designation' },
+        { path: 'changedByUserId', select: 'firstName lastName email' },
+        { path: 'changedByEmployeeId', select: 'firstName lastName employeeCode designation' },
+      ])
+      .lean();
   }
 
   private async notifyAssignment(
@@ -171,6 +194,8 @@ export class TaskService {
       projectId: string;
       assigneeId?: string | null;
       reporterId?: string;
+      taskManagerId?: string | null;
+      collaboratorIds?: string[];
       priority: 'low' | 'medium' | 'high' | 'urgent';
       status: TaskStatus;
       dueDate?: Date | null;
@@ -190,6 +215,8 @@ export class TaskService {
       throw new ApiError(403, 'You can only create tasks in projects you belong to');
     }
     const reporterId = await this.resolveActorEmployeeId(actor, input.reporterId);
+    const actorEmployeeId = await accessService.resolveEmployeeId(actor);
+    const uniqueCollaborators = Array.from(new Set(input.collaboratorIds ?? []));
 
     const created = await taskRepository.create({
       title: input.title,
@@ -197,6 +224,12 @@ export class TaskService {
       projectId: input.projectId as unknown as never,
       assigneeId: input.assigneeId ? (input.assigneeId as unknown as never) : undefined,
       reporterId: reporterId as unknown as never,
+      createdBy: actor.userId as unknown as never,
+      assignedBy: input.assigneeId
+        ? ((actorEmployeeId ?? reporterId) as unknown as never)
+        : undefined,
+      taskManagerId: input.taskManagerId ? (input.taskManagerId as unknown as never) : undefined,
+      collaboratorIds: uniqueCollaborators as unknown as never[],
       priority: input.priority,
       status: input.status,
       dueDate: input.dueDate ?? undefined,
@@ -208,8 +241,21 @@ export class TaskService {
     await taskStatusService.recordInitialStatus(
       { _id: created._id as never, projectId: created.projectId, status: input.status },
       actor,
-      await accessService.resolveEmployeeId(actor)
+      actorEmployeeId
     );
+
+    if (input.assigneeId) {
+      await TaskAssignmentHistory.create({
+        taskId: created._id,
+        projectId: created.projectId,
+        action: 'assigned',
+        previousAssigneeId: null,
+        newAssigneeId: new Types.ObjectId(input.assigneeId),
+        changedByUserId: new Types.ObjectId(actor.userId),
+        changedByEmployeeId: actorEmployeeId ? new Types.ObjectId(actorEmployeeId) : undefined,
+        changedAt: new Date(),
+      });
+    }
 
     await auditLogRepository.create({
       actorUserId: actor.userId as unknown as never,
@@ -257,49 +303,290 @@ export class TaskService {
     }
 
     const existing = await this.getAccessibleTaskOrThrow(actor, id);
+    const editPermission = await accessService.canEditTaskDetails(actor, existing as never);
+
+    const RESTRICTED_FIELDS = [
+      'title',
+      'description',
+      'priority',
+      'dueDate',
+      'assigneeId',
+      'taskManagerId',
+      'collaboratorIds',
+      'estimatedHours',
+      'tags',
+    ];
+    const touchesRestricted = RESTRICTED_FIELDS.some((field) => input[field] !== undefined);
+    if (touchesRestricted && !editPermission.allowed) {
+      throw new ApiError(
+        403,
+        editPermission.reason ??
+          'You do not have permission to edit this task. Please contact the task assigner or project manager.'
+      );
+    }
+
+    if (!editPermission.allowed && input.actualHours !== undefined) {
+      const empId = await accessService.resolveEmployeeId(actor);
+      const collaborators = (existing.collaboratorIds as unknown[] | undefined) ?? [];
+      const isWorker =
+        Boolean(empId) &&
+        (toIdString(existing.assigneeId as never) === empId ||
+          collaborators.some((c) => toIdString(c as never) === empId));
+      if (!isWorker) {
+        throw new ApiError(
+          403,
+          'You do not have permission to edit this task. Please contact the task assigner or project manager.'
+        );
+      }
+    }
 
     await this.validateTaskReferences(
       undefined,
       input.assigneeId as string | null | undefined
     );
 
-    const updatePayload: Record<string, unknown> = { ...input };
-    await taskRepository.updateById(id, { $set: updatePayload });
+    const { reassignmentReason, ...restInput } = input;
+    const updatePayload: Record<string, unknown> = { ...restInput };
+    if (Array.isArray(input.collaboratorIds)) {
+      updatePayload.collaboratorIds = Array.from(new Set(input.collaboratorIds));
+    }
+
+    const actorEmployeeId = await accessService.resolveEmployeeId(actor);
+    const previousAssignee = existing.assigneeId ? String(existing.assigneeId) : undefined;
+    const hasAssigneeChange =
+      input.assigneeId !== undefined &&
+      (input.assigneeId ? String(input.assigneeId) : undefined) !== previousAssignee;
+
+    if (hasAssigneeChange && input.assigneeId && actorEmployeeId) {
+      updatePayload.assignedBy = actorEmployeeId;
+    }
+
+    const unsetFields: Record<string, 1> = {};
+    if (input.assigneeId === null) {
+      delete updatePayload.assigneeId;
+      unsetFields.assigneeId = 1;
+    }
+    if (input.taskManagerId === null) {
+      delete updatePayload.taskManagerId;
+      unsetFields.taskManagerId = 1;
+    }
+
+    await taskRepository.updateById(id, {
+      ...(Object.keys(updatePayload).length > 0 ? { $set: updatePayload } : {}),
+      ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
+    });
 
     await auditLogRepository.create({
       actorUserId: actor.userId as unknown as never,
-      action: 'task.update',
+      action: hasAssigneeChange ? 'task.reassign' : 'task.update',
       entityType: 'Task',
       entityId: id as unknown as never,
-      metadata: updatePayload,
+      metadata: {
+        previous: {
+          title: existing.title,
+          priority: existing.priority,
+          dueDate: existing.dueDate,
+          assigneeId: previousAssignee ?? null,
+        },
+        updated: updatePayload,
+        reassignmentReason,
+      },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });
 
-    const newAssignee = input.assigneeId as string | null | undefined;
-    const previousAssignee = existing.assigneeId ? String(existing.assigneeId) : undefined;
-    if (newAssignee && newAssignee !== previousAssignee) {
-      await this.notifyAssignment(
-        {
-          _id: existing._id,
-          title: (input.title as string | undefined) ?? (existing.title as string),
-          priority: (input.priority as string | undefined) ?? (existing.priority as string),
-          dueDate:
-            input.dueDate !== undefined
-              ? (input.dueDate as Date | null)
-              : (existing.dueDate as Date | undefined),
-        },
-        String(existing.projectId),
-        newAssignee,
-        actor
-      );
+    const newAssignee = input.assigneeId ? String(input.assigneeId) : undefined;
+    if (hasAssigneeChange) {
+      await TaskAssignmentHistory.create({
+        taskId: new Types.ObjectId(id),
+        projectId: new Types.ObjectId(String(existing.projectId)),
+        action: newAssignee ? (previousAssignee ? 'reassigned' : 'assigned') : 'unassigned',
+        previousAssigneeId: previousAssignee ? new Types.ObjectId(previousAssignee) : null,
+        newAssigneeId: newAssignee ? new Types.ObjectId(newAssignee) : null,
+        changedByUserId: new Types.ObjectId(actor.userId),
+        changedByEmployeeId: actorEmployeeId ? new Types.ObjectId(actorEmployeeId) : undefined,
+        reason: typeof reassignmentReason === 'string' ? reassignmentReason : undefined,
+        changedAt: new Date(),
+      });
+
+      if (newAssignee) {
+        await this.notifyAssignment(
+          {
+            _id: existing._id,
+            title: (input.title as string | undefined) ?? (existing.title as string),
+            priority: (input.priority as string | undefined) ?? (existing.priority as string),
+            dueDate:
+              input.dueDate !== undefined
+                ? (input.dueDate as Date | null)
+                : (existing.dueDate as Date | undefined),
+          },
+          String(existing.projectId),
+          newAssignee,
+          actor
+        );
+      }
+
+      const conv = await Conversation.findOne(
+        { conversationType: 'task', taskId: new Types.ObjectId(id) },
+        { _id: 1 }
+      ).lean();
+      const assignmentPayload = {
+        taskId: id,
+        projectId: String(existing.projectId),
+        previousAssigneeId: previousAssignee ?? null,
+        newAssigneeId: newAssignee ?? null,
+        changedByUserId: actor.userId,
+      };
+      emitToProject(String(existing.projectId), 'task:assignment:changed', assignmentPayload);
+      if (conv) {
+        emitToConversation(String(conv._id), 'task:assignment:changed', assignmentPayload);
+      }
     }
 
     await cacheService.invalidatePattern('ws:dashboard:*');
     const populated = await taskRepository.findByIdWithRelations(id);
     if (populated) {
       emitToProject(String(existing.projectId), 'task:updated', populated);
+      const conv = await Conversation.findOne(
+        { conversationType: 'task', taskId: new Types.ObjectId(id) },
+        { _id: 1 }
+      ).lean();
+      if (conv) {
+        emitToConversation(String(conv._id), 'task:updated', populated);
+      }
     }
+    return populated;
+  }
+
+  async addCollaborator(
+    taskId: string,
+    employeeId: string,
+    actor: AuthenticatedUser,
+    meta: RequestMeta,
+    reason?: string
+  ) {
+    const existing = await this.getAccessibleTaskOrThrow(actor, taskId);
+    const editPermission = await accessService.canEditTaskDetails(actor, existing as never);
+    if (!editPermission.allowed) {
+      throw new ApiError(
+        403,
+        editPermission.reason ??
+          'You do not have permission to manage task collaborators. Please contact the task assigner or project manager.'
+      );
+    }
+
+    const emp = await employeeRepository.findById(employeeId);
+    if (!emp) throw new ApiError(400, 'Referenced collaborator employee does not exist');
+
+    const collaborators = (existing.collaboratorIds as unknown[] | undefined) ?? [];
+    const already = collaborators.some((c) => toIdString(c as never) === employeeId);
+    if (already) {
+      throw new ApiError(409, 'Employee is already a collaborator on this task');
+    }
+
+    await taskRepository.updateById(taskId, {
+      $addToSet: { collaboratorIds: new Types.ObjectId(employeeId) },
+    });
+
+    const actorEmployeeId = await accessService.resolveEmployeeId(actor);
+    await TaskAssignmentHistory.create({
+      taskId: new Types.ObjectId(taskId),
+      projectId: new Types.ObjectId(String(existing.projectId)),
+      action: 'collaborator_added',
+      affectedEmployeeId: new Types.ObjectId(employeeId),
+      changedByUserId: new Types.ObjectId(actor.userId),
+      changedByEmployeeId: actorEmployeeId ? new Types.ObjectId(actorEmployeeId) : undefined,
+      reason,
+      changedAt: new Date(),
+    });
+
+    await auditLogRepository.create({
+      actorUserId: actor.userId as unknown as never,
+      action: 'task.collaborator_add',
+      entityType: 'Task',
+      entityId: taskId as unknown as never,
+      metadata: { employeeId, reason },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    const userMap = await accessService.employeeIdsToUserIds([employeeId]);
+    const recipientUserId = userMap.get(employeeId);
+    if (recipientUserId && recipientUserId !== actor.userId) {
+      await notificationService.notifyUser({
+        recipientUserId,
+        title: 'Added as Task Collaborator',
+        message: `You were added as a collaborator on task: ${existing.title}.`,
+        type: 'task_assigned',
+        entityType: 'Task',
+        entityId: taskId,
+        actionUrl: `/tasks/${taskId}`,
+        actionLabel: 'View Task',
+      });
+    }
+
+    const populated = await taskRepository.findByIdWithRelations(taskId);
+    const conv = await Conversation.findOne(
+      { conversationType: 'task', taskId: new Types.ObjectId(taskId) },
+      { _id: 1 }
+    ).lean();
+    const payload = { taskId, employeeId, task: populated };
+    emitToProject(String(existing.projectId), 'task:member:added', payload);
+    if (conv) emitToConversation(String(conv._id), 'task:member:added', payload);
+    return populated;
+  }
+
+  async removeCollaborator(
+    taskId: string,
+    employeeId: string,
+    actor: AuthenticatedUser,
+    meta: RequestMeta,
+    reason?: string
+  ) {
+    const existing = await this.getAccessibleTaskOrThrow(actor, taskId);
+    const editPermission = await accessService.canEditTaskDetails(actor, existing as never);
+    if (!editPermission.allowed) {
+      throw new ApiError(
+        403,
+        editPermission.reason ??
+          'You do not have permission to manage task collaborators. Please contact the task assigner or project manager.'
+      );
+    }
+
+    await taskRepository.updateById(taskId, {
+      $pull: { collaboratorIds: new Types.ObjectId(employeeId) },
+    });
+
+    const actorEmployeeId = await accessService.resolveEmployeeId(actor);
+    await TaskAssignmentHistory.create({
+      taskId: new Types.ObjectId(taskId),
+      projectId: new Types.ObjectId(String(existing.projectId)),
+      action: 'collaborator_removed',
+      affectedEmployeeId: new Types.ObjectId(employeeId),
+      changedByUserId: new Types.ObjectId(actor.userId),
+      changedByEmployeeId: actorEmployeeId ? new Types.ObjectId(actorEmployeeId) : undefined,
+      reason,
+      changedAt: new Date(),
+    });
+
+    await auditLogRepository.create({
+      actorUserId: actor.userId as unknown as never,
+      action: 'task.collaborator_remove',
+      entityType: 'Task',
+      entityId: taskId as unknown as never,
+      metadata: { employeeId, reason },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    const populated = await taskRepository.findByIdWithRelations(taskId);
+    const conv = await Conversation.findOne(
+      { conversationType: 'task', taskId: new Types.ObjectId(taskId) },
+      { _id: 1 }
+    ).lean();
+    const payload = { taskId, employeeId, task: populated };
+    emitToProject(String(existing.projectId), 'task:member:removed', payload);
+    if (conv) emitToConversation(String(conv._id), 'task:member:removed', payload);
     return populated;
   }
 

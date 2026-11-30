@@ -41,18 +41,45 @@ import {
   UserListItem,
 } from '../../services/roleService';
 
-const AVAILABLE_MENU_KEYS = [
-  'dashboard',
-  'employees',
-  'departments',
-  'projects',
-  'tasks',
-  'attendance',
-  'leave',
-  'analytics',
-  'roles',
-  'audit',
+const MENU_KEY_OPTIONS: Array<{ key: string; label: string }> = [
+  { key: 'dashboard', label: 'Dashboard' },
+  { key: 'employees', label: 'Employees' },
+  { key: 'departments', label: 'Departments' },
+  { key: 'projects', label: 'Projects' },
+  { key: 'tasks', label: 'Tasks' },
+  { key: 'chat', label: 'Team Chat' },
+  { key: 'eod', label: 'EOD Reports' },
+  { key: 'attendance', label: 'Attendance' },
+  { key: 'leave', label: 'Leave' },
+  { key: 'analytics', label: 'Analytics' },
+  { key: 'roles', label: 'Roles & Access' },
+  { key: 'audit', label: 'Audit Logs' },
 ];
+
+const MODULE_LABELS: Record<string, string> = {
+  users: 'Users',
+  employee: 'Employees',
+  department: 'Departments',
+  project: 'Projects',
+  task: 'Tasks',
+  chat: 'Team Chat',
+  eod: 'EOD Reports',
+  attendance: 'Attendance',
+  leave: 'Leave Management',
+  reports: 'Reports & Analytics',
+  roles: 'Roles & Permissions',
+  audit: 'Audit Logs',
+  settings: 'System Settings',
+};
+
+const formatModuleLabel = (mod: string) =>
+  MODULE_LABELS[mod] ?? mod.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+const formatPermissionLabel = (key: string) =>
+  key
+    .split('.')
+    .map((part) => part.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
+    .join(' — ');
 
 export const RolesPage = () => {
   const { showSuccess, showError, showWarning } = useToast();
@@ -522,67 +549,161 @@ export const RolesPage = () => {
 
             <Divider />
             <Box>
-              <Typography variant="subtitle2" gutterBottom>
-                Menu Visibility
-              </Typography>
-              <Stack direction="row" flexWrap="wrap" gap={1}>
-                {AVAILABLE_MENU_KEYS.map((mk) => (
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                <Typography variant="subtitle2">
+                  Side Menu Access ({selectedMenuKeys.length} / {MENU_KEY_OPTIONS.length} enabled)
+                </Typography>
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => {
+                    const allSelected = MENU_KEY_OPTIONS.every((m) =>
+                      selectedMenuKeys.includes(m.key)
+                    );
+                    setSelectedMenuKeys(allSelected ? [] : MENU_KEY_OPTIONS.map((m) => m.key));
+                  }}
+                >
+                  {MENU_KEY_OPTIONS.every((m) => selectedMenuKeys.includes(m.key))
+                    ? 'Clear All'
+                    : 'Allow All'}
+                </Button>
+              </Stack>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' },
+                  gap: 0.5,
+                  p: 1.5,
+                  borderRadius: 1.5,
+                  bgcolor: '#F8FAFC',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                }}
+              >
+                {MENU_KEY_OPTIONS.map((mk) => (
                   <FormControlLabel
-                    key={mk}
+                    key={mk.key}
                     control={
                       <Checkbox
                         size="small"
-                        checked={selectedMenuKeys.includes(mk)}
-                        onChange={() => toggleMenuKey(mk)}
+                        checked={selectedMenuKeys.includes(mk.key)}
+                        onChange={() => toggleMenuKey(mk.key)}
                       />
                     }
-                    label={mk}
+                    label={<Typography variant="body2">{mk.label}</Typography>}
                   />
                 ))}
-              </Stack>
+              </Box>
             </Box>
 
             <Divider />
             <Box>
-              <Typography variant="subtitle2" gutterBottom>
-                Permissions ({selectedPermIds.length} selected)
-              </Typography>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+                <Typography variant="subtitle2">
+                  Permissions ({selectedPermIds.length} / {permissions.length} selected)
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => {
+                    const allSelected =
+                      permissions.length > 0 &&
+                      permissions.every((p) => selectedPermIds.includes(p._id));
+                    setSelectedPermIds(allSelected ? [] : permissions.map((p) => p._id));
+                  }}
+                >
+                  {permissions.length > 0 &&
+                  permissions.every((p) => selectedPermIds.includes(p._id))
+                    ? 'Clear All Permissions'
+                    : 'Allow All Permissions'}
+                </Button>
+              </Stack>
               <Stack spacing={2}>
-                {permissionsByModule.map(([mod, perms]) => (
-                  <Box key={mod}>
-                    <Typography
-                      variant="caption"
-                      fontWeight={700}
-                      color="text.secondary"
-                      sx={{ textTransform: 'uppercase' }}
-                    >
-                      {mod}
-                    </Typography>
+                {permissionsByModule.map(([mod, perms]) => {
+                  const modIds = perms.map((p) => p._id);
+                  const selectedInMod = modIds.filter((id) => selectedPermIds.includes(id)).length;
+                  const allInModSelected = modIds.length > 0 && selectedInMod === modIds.length;
+                  return (
                     <Box
+                      key={mod}
                       sx={{
-                        display: 'grid',
-                        gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
-                        gap: 0.5,
+                        p: 1.5,
+                        borderRadius: 1.5,
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        bgcolor: '#FAFCFF',
                       }}
                     >
-                      {perms.map((p) => (
-                        <FormControlLabel
-                          key={p._id}
-                          control={
-                            <Checkbox
-                              size="small"
-                              checked={selectedPermIds.includes(p._id)}
-                              onChange={() => togglePermission(p._id)}
-                            />
-                          }
-                          label={
-                            <Typography variant="body2">{p.key}</Typography>
-                          }
-                        />
-                      ))}
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="center"
+                        sx={{ mb: 1 }}
+                      >
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Typography variant="subtitle2" fontWeight={700}>
+                            {formatModuleLabel(mod)}
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={`${selectedInMod}/${modIds.length}`}
+                            color={allInModSelected ? 'primary' : 'default'}
+                            variant={selectedInMod > 0 ? 'filled' : 'outlined'}
+                            sx={{ height: 20, fontSize: 11 }}
+                          />
+                        </Stack>
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            if (allInModSelected) {
+                              setSelectedPermIds((prev) =>
+                                prev.filter((id) => !modIds.includes(id))
+                              );
+                            } else {
+                              setSelectedPermIds((prev) =>
+                                Array.from(new Set([...prev, ...modIds]))
+                              );
+                            }
+                          }}
+                        >
+                          {allInModSelected ? 'Clear Section' : 'Allow All'}
+                        </Button>
+                      </Stack>
+                      <Box
+                        sx={{
+                          display: 'grid',
+                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
+                          gap: 0.75,
+                        }}
+                      >
+                        {perms.map((p) => (
+                          <FormControlLabel
+                            key={p._id}
+                            sx={{ alignItems: 'flex-start', m: 0 }}
+                            control={
+                              <Checkbox
+                                size="small"
+                                checked={selectedPermIds.includes(p._id)}
+                                onChange={() => togglePermission(p._id)}
+                                sx={{ pt: 0.25 }}
+                              />
+                            }
+                            label={
+                              <Box>
+                                <Typography variant="body2" fontWeight={500}>
+                                  {formatPermissionLabel(p.key)}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" display="block">
+                                  {p.description || p.key}
+                                </Typography>
+                              </Box>
+                            }
+                          />
+                        ))}
+                      </Box>
                     </Box>
-                  </Box>
-                ))}
+                  );
+                })}
               </Stack>
             </Box>
           </Stack>

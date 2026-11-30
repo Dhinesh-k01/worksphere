@@ -57,6 +57,17 @@ export interface ProjectPayload {
   progress: number;
 }
 
+export interface EligibleEmployee {
+  _id: string;
+  firstName: string;
+  lastName: string;
+  employeeCode: string;
+  email: string;
+  designation?: string;
+  profilePhotoUrl?: string;
+  departmentId?: { _id: string; name: string } | null;
+}
+
 export const projectService = {
   async list(params: {
     page?: number;
@@ -93,6 +104,28 @@ export const projectService = {
     const res = await apiClient.patch<ApiEnvelope<ProjectItem>>(
       `/projects/${id}`,
       payload
+    );
+    return res.data.data;
+  },
+
+  async listEligibleMembers(projectId: string, search?: string): Promise<EligibleEmployee[]> {
+    const res = await apiClient.get<ApiEnvelope<EligibleEmployee[]>>(
+      `/projects/${projectId}/eligible-members`,
+      { params: search ? { search } : undefined }
+    );
+    return res.data.data;
+  },
+
+  async addMembers(projectId: string, employeeIds: string[]): Promise<ProjectItem> {
+    const res = await apiClient.post<ApiEnvelope<ProjectItem>>(`/projects/${projectId}/members`, {
+      employeeIds,
+    });
+    return res.data.data;
+  },
+
+  async removeMember(projectId: string, employeeId: string): Promise<ProjectItem> {
+    const res = await apiClient.delete<ApiEnvelope<ProjectItem>>(
+      `/projects/${projectId}/members/${employeeId}`
     );
     return res.data.data;
   },

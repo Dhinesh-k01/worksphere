@@ -52,3 +52,30 @@ export const markConversationRead = asyncHandler(async (req: Request, res: Respo
   const result = await chatService.markRead(req.user!, req.params.conversationId as string);
   res.status(200).json(ApiResponse.success(result, 'Conversation marked as read'));
 });
+
+export const reactToMessage = asyncHandler(async (req: Request, res: Response) => {
+  const result = await chatService.toggleReaction(
+    req.user!,
+    req.params.conversationId as string,
+    req.params.messageId as string,
+    req.body.emoji
+  );
+  res.status(200).json(ApiResponse.success(result, 'Message reaction updated'));
+});
+
+export const removeMessageReaction = asyncHandler(async (req: Request, res: Response) => {
+  const result = await chatService.removeReaction(
+    req.user!,
+    req.params.conversationId as string,
+    req.params.messageId as string
+  );
+  res.status(200).json(ApiResponse.success(result, 'Message reaction removed'));
+});
+
+export const getConversationMembers = asyncHandler(async (req: Request, res: Response) => {
+  const result = await chatService.getConversationMembers(
+    req.user!,
+    req.params.conversationId as string
+  );
+  res.status(200).json(ApiResponse.success(result, 'Conversation members fetched'));
+});

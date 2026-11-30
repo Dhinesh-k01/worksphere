@@ -55,3 +55,16 @@ export const listProjectsQuerySchema = paginationQuerySchema.extend({
   endDateFrom: z.coerce.date().optional(),
   endDateTo: z.coerce.date().optional(),
 });
+
+export const addProjectMembersSchema = z.object({
+  employeeIds: z.array(objectIdSchema).min(1, 'Select at least one employee').max(50),
+});
+
+export const removeProjectMemberParamSchema = z.object({
+  id: objectIdSchema,
+  employeeId: objectIdSchema,
+});
+
+export const eligibleMembersQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+});

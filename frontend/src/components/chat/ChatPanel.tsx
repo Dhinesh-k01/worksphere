@@ -1,20 +1,33 @@
-import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { KeyboardEvent, MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
   Box,
   Button,
+  Chip,
   CircularProgress,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Divider,
   IconButton,
   Link,
+  List,
+  ListItem,
+  ListItemAvatar,
+  ListItemText,
+  Popover,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
+import AddReactionOutlinedIcon from '@mui/icons-material/AddReactionOutlined';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
+import CloseIcon from '@mui/icons-material/Close';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import SendIcon from '@mui/icons-material/Send';
@@ -28,7 +41,10 @@ import {
   CHAT_MAX_FILE_BYTES,
   ChatMessage,
   chatService,
+  ReactionEmoji,
+  ReactionSummary,
   ReadState,
+  SUPPORTED_REACTION_EMOJIS,
 } from '../../services/chatService';
 import { joinRoom, leaveRoom } from '../../services/socket';
 import { useAppDispatch } from '../../store/hooks';
@@ -74,6 +90,13 @@ export const ChatPanel = ({ conversationId, height = 520, onRead }: ChatPanelPro
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [attachmentsEnabled, setAttachmentsEnabled] = useState(false);
+  const [pickerAnchor, setPickerAnchor] = useState<{ el: HTMLElement; messageId: string } | null>(null);
+  const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
+  const [reactionDetails, setReactionDetails] = useState<{
+    messageId: string;
+    reactions: ReactionSummary[];
+    activeTab: string;
+  } | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -140,6 +163,21 @@ export const ChatPanel = ({ conversationId, height = 520, onRead }: ChatPanelPro
       void markRead();
     }
   });
+
+  useSocketEvent<{ conversationId: string; messageId: string; reactions: ReactionSummary[] }>(
+    'message:reaction:updated',
+    (payload) => {
+      if (payload.conversationId !== conversationId) return;
+      setMessages((prev) =>
+        prev.map((m) => (m._id === payload.messageId ? { ...m, reactions: payload.reactions } : m))
+      );
+      setReactionDetails((prev) =>
+        prev && prev.messageId === payload.messageId
+          ? { ...prev, reactions: payload.reactions }
+          : prev
+      );
+    }
+  );
 
   useSocketEvent<{ conversationId: string; userId: string; userName: string; lastReadAt: string }>(
     'chat:read',
@@ -245,6 +283,43 @@ export const ChatPanel = ({ conversationId, height = 520, onRead }: ChatPanelPro
     }
   };
 
+  const handleReact = async (messageId: string, emoji: ReactionEmoji) => {
+    setPickerAnchor(null);
+    if (reactingMessageId === messageId) return;
+    setReactingMessageId(messageId);
+    try {
+      const res = await chatService.toggleReaction(conversationId, messageId, emoji);
+      setMessages((prev) =>
+        prev.map((m) => (m._id === messageId ? { ...m, reactions: res.reactions } : m))
+      );
+      setReactionDetails((prev) =>
+        prev && prev.messageId === messageId ? { ...prev, reactions: res.reactions } : prev
+      );
+    } catch (err) {
+      showError(errorMessage(err, 'Failed to update reaction'));
+    } finally {
+      setReactingMessageId(null);
+    }
+  };
+
+  const handleRemoveOwnReaction = async (messageId: string) => {
+    if (reactingMessageId === messageId) return;
+    setReactingMessageId(messageId);
+    try {
+      const res = await chatService.removeReaction(conversationId, messageId);
+      setMessages((prev) =>
+        prev.map((m) => (m._id === messageId ? { ...m, reactions: res.reactions } : m))
+      );
+      setReactionDetails((prev) =>
+        prev && prev.messageId === messageId ? { ...prev, reactions: res.reactions } : prev
+      );
+    } catch (err) {
+      showError(errorMessage(err, 'Failed to remove reaction'));
+    } finally {
+      setReactingMessageId(null);
+    }
+  };
+
   // "Seen" indicator for my most recent message.
   const myLast = [...messages].reverse().find((m) => m.senderId?._id === user?.userId);
   const seenBy = myLast
@@ -312,7 +387,16 @@ export const ChatPanel = ({ conversationId, height = 520, onRead }: ChatPanelPro
                       </Typography>
                     </Divider>
                   )}
-                  <MessageBubble message={m} mine={mine} grouped={grouped} />
+                  <MessageBubble
+                    message={m}
+                    mine={mine}
+                    grouped={grouped}
+                    currentUserId={user?.userId}
+                    onOpenPicker={(e, msgId) => setPickerAnchor({ el: e.currentTarget, messageId: msgId })}
+                    onOpenReactionDetails={(msgId, reactions, emoji) =>
+                      setReactionDetails({ messageId: msgId, reactions, activeTab: emoji })
+                    }
+                  />
                   {m._id === myLast?._id && seenBy.length > 0 && (
                     <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={0.5} sx={{ mt: 0.25 }}>
                       <DoneAllIcon sx={{ fontSize: 14, color: 'primary.main' }} />
@@ -380,15 +464,202 @@ export const ChatPanel = ({ conversationId, height = 520, onRead }: ChatPanelPro
           {sending ? <CircularProgress size={20} /> : <SendIcon />}
         </IconButton>
       </Stack>
+
+      <Popover
+        open={Boolean(pickerAnchor)}
+        anchorEl={pickerAnchor?.el ?? null}
+        onClose={() => setPickerAnchor(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        slotProps={{
+          paper: {
+            sx: {
+              px: 1,
+              py: 0.5,
+              borderRadius: 99,
+              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
+              border: '1px solid',
+              borderColor: 'divider',
+            },
+          },
+        }}
+      >
+        {pickerAnchor && (
+          <Stack direction="row" spacing={0.25} alignItems="center">
+            {SUPPORTED_REACTION_EMOJIS.map((emoji) => {
+              const targetMsg = messages.find((m) => m._id === pickerAnchor.messageId);
+              const isSelected = Boolean(
+                targetMsg?.reactions?.some(
+                  (r) => r.emoji === emoji && user?.userId && r.userIds.includes(user.userId)
+                )
+              );
+              return (
+                <IconButton
+                  key={emoji}
+                  size="small"
+                  aria-label={`React with ${emoji}`}
+                  onClick={() => void handleReact(pickerAnchor.messageId, emoji)}
+                  sx={{
+                    fontSize: 19,
+                    width: 34,
+                    height: 34,
+                    bgcolor: isSelected ? 'rgba(30, 64, 175, 0.12)' : 'transparent',
+                    '&:hover': { transform: 'scale(1.2)', bgcolor: 'action.hover' },
+                    transition: 'transform 120ms ease',
+                  }}
+                >
+                  {emoji}
+                </IconButton>
+              );
+            })}
+          </Stack>
+        )}
+      </Popover>
+
+      <Dialog
+        open={Boolean(reactionDetails)}
+        onClose={() => setReactionDetails(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        {reactionDetails && (() => {
+          const allReactions = reactionDetails.reactions;
+          const totalCount = allReactions.reduce((sum, r) => sum + r.count, 0);
+          const tabExists =
+            reactionDetails.activeTab === 'all' ||
+            allReactions.some((r) => r.emoji === reactionDetails.activeTab);
+          const activeTab = tabExists ? reactionDetails.activeTab : 'all';
+          const visibleRows =
+            activeTab === 'all'
+              ? allReactions.flatMap((r) => r.users.map((u) => ({ ...u, emoji: r.emoji })))
+              : (allReactions.find((r) => r.emoji === activeTab)?.users ?? []).map((u) => ({
+                  ...u,
+                  emoji: activeTab as ReactionEmoji,
+                }));
+          const myReaction = allReactions.find(
+            (r) => user?.userId && r.userIds.includes(user.userId)
+          );
+
+          return (
+            <>
+              <DialogTitle sx={{ pb: 1, pr: 5 }}>
+                Message Reactions ({totalCount})
+                <IconButton
+                  aria-label="Close reactions"
+                  onClick={() => setReactionDetails(null)}
+                  sx={{ position: 'absolute', right: 8, top: 8 }}
+                  size="small"
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </DialogTitle>
+              <Tabs
+                value={activeTab}
+                onChange={(_, val: string) =>
+                  setReactionDetails((prev) => (prev ? { ...prev, activeTab: val } : prev))
+                }
+                variant="scrollable"
+                scrollButtons="auto"
+                sx={{ px: 2, borderBottom: '1px solid', borderColor: 'divider', minHeight: 38 }}
+              >
+                <Tab label={`All (${totalCount})`} value="all" sx={{ minHeight: 38, py: 0.5 }} />
+                {allReactions.map((r) => (
+                  <Tab
+                    key={r.emoji}
+                    label={`${r.emoji} ${r.count}`}
+                    value={r.emoji}
+                    sx={{ minHeight: 38, py: 0.5 }}
+                  />
+                ))}
+              </Tabs>
+              <DialogContent sx={{ p: 0, maxHeight: 320 }}>
+                {visibleRows.length === 0 ? (
+                  <Box sx={{ py: 4, textAlign: 'center' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      No reactions yet.
+                    </Typography>
+                  </Box>
+                ) : (
+                  <List dense disablePadding>
+                    {visibleRows.map((row) => {
+                      const isMe = row.userId === user?.userId;
+                      return (
+                        <ListItem
+                          key={`${row.userId}-${row.emoji}`}
+                          secondaryAction={
+                            <Stack direction="row" spacing={0.5} alignItems="center">
+                              <Typography fontSize={18}>{row.emoji}</Typography>
+                              {isMe && (
+                                <Button
+                                  size="small"
+                                  color="inherit"
+                                  onClick={() => void handleRemoveOwnReaction(reactionDetails.messageId)}
+                                >
+                                  Remove
+                                </Button>
+                              )}
+                            </Stack>
+                          }
+                        >
+                          <ListItemAvatar>
+                            <Avatar src={row.profilePhotoUrl} sx={{ width: 32, height: 32, fontSize: 12 }}>
+                              {row.initials}
+                            </Avatar>
+                          </ListItemAvatar>
+                          <ListItemText
+                            primary={isMe ? `${row.name} (You)` : row.name}
+                            secondary={[row.designation, row.department].filter(Boolean).join(' · ') || undefined}
+                          />
+                        </ListItem>
+                      );
+                    })}
+                  </List>
+                )}
+                {myReaction && (
+                  <Box sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', bgcolor: '#F8FAFC' }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Your reaction: {myReaction.emoji} — tap Remove above or pick another emoji to change.
+                    </Typography>
+                  </Box>
+                )}
+              </DialogContent>
+            </>
+          );
+        })()}
+      </Dialog>
     </Box>
   );
 };
 
-const MessageBubble = ({ message, mine, grouped }: { message: ChatMessage; mine: boolean; grouped: boolean }) => {
+const MessageBubble = ({
+  message,
+  mine,
+  grouped,
+  currentUserId,
+  onOpenPicker,
+  onOpenReactionDetails,
+}: {
+  message: ChatMessage;
+  mine: boolean;
+  grouped: boolean;
+  currentUserId?: string;
+  onOpenPicker: (e: MouseEvent<HTMLElement>, messageId: string) => void;
+  onOpenReactionDetails: (messageId: string, reactions: ReactionSummary[], emoji: string) => void;
+}) => {
   const sender = message.senderId;
   const att = message.attachmentMetadata;
+  const reactions = message.reactions ?? [];
   return (
-    <Stack direction={mine ? 'row-reverse' : 'row'} spacing={1} alignItems="flex-end" sx={{ mt: grouped ? 0 : 1 }}>
+    <Stack
+      direction={mine ? 'row-reverse' : 'row'}
+      spacing={1}
+      alignItems="flex-end"
+      sx={{
+        mt: grouped ? 0 : 1,
+        '& .msg-actions': { opacity: { xs: 0.85, sm: 0 }, transition: 'opacity 150ms ease' },
+        '&:hover .msg-actions, &:focus-within .msg-actions': { opacity: 1 },
+      }}
+    >
       <Box sx={{ width: 30, flexShrink: 0 }}>
         {!mine && !grouped && (
           <Avatar
@@ -405,59 +676,110 @@ const MessageBubble = ({ message, mine, grouped }: { message: ChatMessage; mine:
             {sender ? `${sender.firstName} ${sender.lastName}` : 'Unknown'}
           </Typography>
         )}
-        <Box
-          sx={{
-            px: 1.5,
-            py: 1,
-            borderRadius: 2.5,
-            borderBottomRightRadius: mine ? 6 : undefined,
-            borderBottomLeftRadius: mine ? undefined : 6,
-            bgcolor: mine ? 'primary.main' : 'background.paper',
-            color: mine ? 'primary.contrastText' : 'text.primary',
-            border: mine ? 'none' : '1px solid',
-            borderColor: 'divider',
-            wordBreak: 'break-word',
-          }}
-        >
-          {att && message.messageType === 'image' && (
-            <Link href={att.fileUrl} target="_blank" rel="noreferrer">
-              <Box
-                component="img"
-                src={att.fileUrl}
-                alt={att.fileName}
-                sx={{ display: 'block', maxWidth: '100%', maxHeight: 240, borderRadius: 1.5, mb: message.content ? 0.75 : 0 }}
-              />
-            </Link>
-          )}
-          {att && message.messageType === 'file' && (
-            <Link
-              href={att.fileUrl}
-              target="_blank"
-              rel="noreferrer"
-              color="inherit"
-              sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: message.content ? 0.75 : 0 }}
-            >
-              <InsertDriveFileOutlinedIcon fontSize="small" />
-              <Typography variant="body2" sx={{ textDecoration: 'underline' }}>
-                {att.fileName}
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.75 }}>
-                {(att.sizeBytes / 1024).toFixed(0)} KB
-              </Typography>
-            </Link>
-          )}
-          {message.content && (
-            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-              {message.content}
-            </Typography>
-          )}
-          <Typography
-            variant="caption"
-            sx={{ display: 'block', textAlign: 'right', mt: 0.25, opacity: 0.7, fontSize: 11 }}
+        <Stack direction={mine ? 'row-reverse' : 'row'} alignItems="center" spacing={0.5}>
+          <Box
+            sx={{
+              px: 1.5,
+              py: 1,
+              borderRadius: 2.5,
+              borderBottomRightRadius: mine ? 6 : undefined,
+              borderBottomLeftRadius: mine ? undefined : 6,
+              bgcolor: mine ? 'primary.main' : 'background.paper',
+              color: mine ? 'primary.contrastText' : 'text.primary',
+              border: mine ? 'none' : '1px solid',
+              borderColor: 'divider',
+              wordBreak: 'break-word',
+            }}
           >
-            {new Date(message.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-          </Typography>
-        </Box>
+            {att && message.messageType === 'image' && (
+              <Link href={att.fileUrl} target="_blank" rel="noreferrer">
+                <Box
+                  component="img"
+                  src={att.fileUrl}
+                  alt={att.fileName}
+                  sx={{ display: 'block', maxWidth: '100%', maxHeight: 240, borderRadius: 1.5, mb: message.content ? 0.75 : 0 }}
+                />
+              </Link>
+            )}
+            {att && message.messageType === 'file' && (
+              <Link
+                href={att.fileUrl}
+                target="_blank"
+                rel="noreferrer"
+                color="inherit"
+                sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: message.content ? 0.75 : 0 }}
+              >
+                <InsertDriveFileOutlinedIcon fontSize="small" />
+                <Typography variant="body2" sx={{ textDecoration: 'underline' }}>
+                  {att.fileName}
+                </Typography>
+                <Typography variant="caption" sx={{ opacity: 0.75 }}>
+                  {(att.sizeBytes / 1024).toFixed(0)} KB
+                </Typography>
+              </Link>
+            )}
+            {message.content && (
+              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                {message.content}
+              </Typography>
+            )}
+            <Typography
+              variant="caption"
+              sx={{ display: 'block', textAlign: 'right', mt: 0.25, opacity: 0.7, fontSize: 11 }}
+            >
+              {new Date(message.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+            </Typography>
+          </Box>
+          <Box className="msg-actions" sx={{ flexShrink: 0 }}>
+            <Tooltip title="React">
+              <IconButton
+                size="small"
+                aria-label="React to message"
+                onClick={(e) => onOpenPicker(e, message._id)}
+                sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main', bgcolor: 'action.hover' } }}
+              >
+                <AddReactionOutlinedIcon sx={{ fontSize: 18 }} />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </Stack>
+        {reactions.length > 0 && (
+          <Stack
+            direction="row"
+            spacing={0.5}
+            flexWrap="wrap"
+            useFlexGap
+            justifyContent={mine ? 'flex-end' : 'flex-start'}
+            sx={{ mt: 0.5 }}
+          >
+            {reactions.map((r) => {
+              const mineReacted = Boolean(currentUserId && r.userIds.includes(currentUserId));
+              return (
+                <Tooltip
+                  key={r.emoji}
+                  title={r.users.map((u) => u.name).slice(0, 5).join(', ') + (r.users.length > 5 ? ` +${r.users.length - 5}` : '')}
+                >
+                  <Chip
+                    size="small"
+                    label={`${r.emoji} ${r.count}`}
+                    onClick={() => onOpenReactionDetails(message._id, reactions, r.emoji)}
+                    variant={mineReacted ? 'filled' : 'outlined'}
+                    color={mineReacted ? 'primary' : 'default'}
+                    sx={{
+                      height: 24,
+                      fontSize: 12,
+                      cursor: 'pointer',
+                      bgcolor: mineReacted ? 'rgba(30, 64, 175, 0.12)' : 'background.paper',
+                      color: mineReacted ? 'primary.dark' : 'text.primary',
+                      borderColor: mineReacted ? 'primary.main' : 'divider',
+                      '& .MuiChip-label': { px: 0.9 },
+                    }}
+                  />
+                </Tooltip>
+              );
+            })}
+          </Stack>
+        )}
       </Box>
     </Stack>
   );

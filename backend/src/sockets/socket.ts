@@ -8,6 +8,12 @@ import { AuthenticatedUser } from '../types/auth.types.js';
 import { verifyAccessToken } from '../utils/jwt.js';
 
 let io: Server | null = null;
+const onlineUserSockets = new Map<string, Set<string>>();
+
+export const isUserOnline = (userId: string): boolean => {
+  const sockets = onlineUserSockets.get(userId);
+  return Boolean(sockets && sockets.size > 0);
+};
 
 const OBJECT_ID = /^[a-fA-F0-9]{24}$/;
 
@@ -74,6 +80,21 @@ export const initSocketServer = (httpServer: http.Server): Server => {
 
   io.on('connection', (socket: Socket) => {
     const userId = socket.data.userId as string;
+    let userSockets = onlineUserSockets.get(userId);
+    if (!userSockets) {
+      userSockets = new Set();
+      onlineUserSockets.set(userId, userSockets);
+    }
+    userSockets.add(socket.id);
+
+    socket.on('disconnect', () => {
+      const set = onlineUserSockets.get(userId);
+      if (set) {
+        set.delete(socket.id);
+        if (set.size === 0) onlineUserSockets.delete(userId);
+      }
+    });
+
     // Each user receives their own notifications in a private room.
     void socket.join(`user:${userId}`);
 

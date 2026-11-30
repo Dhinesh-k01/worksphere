@@ -5,6 +5,7 @@ import {
   Box,
   Chip,
   CircularProgress,
+  Drawer,
   IconButton,
   InputAdornment,
   List,
@@ -14,6 +15,7 @@ import {
   Paper,
   Stack,
   TextField,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
@@ -21,12 +23,14 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
 import SearchIcon from '@mui/icons-material/Search';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import { AxiosError } from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChatPanel } from '../../components/chat/ChatPanel';
+import { ConversationMembersPanel } from '../../components/chat/ConversationMembersPanel';
 import { EmptyState } from '../../components/common/EmptyState';
 import { useToast } from '../../components/common/ToastProvider';
 import { useSocketEvent } from '../../hooks/useSocketEvent';
@@ -49,6 +53,8 @@ export const ChatPage = () => {
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [membersOpen, setMembersOpen] = useState(!isMobile);
+  const [memberCount, setMemberCount] = useState<number | null>(null);
   const selectedId = searchParams.get('c');
 
   const load = useCallback(async () => {
@@ -100,6 +106,17 @@ export const ChatPage = () => {
         };
         return [updated, ...prev.filter((_, i) => i !== idx)];
       });
+    }
+  );
+
+  useSocketEvent<{ conversationId?: string; revoked?: boolean }>(
+    'conversation:member:updated',
+    (p) => {
+      void load();
+      if (p.revoked && p.conversationId === selectedId) {
+        showError('Your access to this conversation has been revoked.');
+        setSearchParams({}, { replace: true });
+      }
     }
   );
 
@@ -225,17 +242,65 @@ export const ChatPage = () => {
           </Stack>
         </Box>
         {selected.task && (
-          <IconButton
-            aria-label="Open task"
-            onClick={() => navigate(`/tasks/${selected.task!._id}?tab=discussion`)}
-          >
-            <OpenInNewIcon fontSize="small" />
-          </IconButton>
+          <Tooltip title="Open task details">
+            <IconButton
+              aria-label="Open task"
+              onClick={() => navigate(`/tasks/${selected.task!._id}?tab=discussion`)}
+            >
+              <OpenInNewIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
         )}
+        <Tooltip title={membersOpen ? 'Hide team members' : 'Show team members'}>
+          <IconButton
+            aria-label="Toggle team members"
+            color={membersOpen ? 'primary' : 'default'}
+            onClick={() => setMembersOpen((prev) => !prev)}
+          >
+            <Badge badgeContent={memberCount ?? undefined} color="primary" max={99}>
+              <PeopleOutlineIcon fontSize="small" />
+            </Badge>
+          </IconButton>
+        </Tooltip>
       </Stack>
-      <Box sx={{ flex: 1, minHeight: 0 }}>
-        <ChatPanel key={selected._id} conversationId={selected._id} height="100%" onRead={markLocalRead} />
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <Box sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>
+          <ChatPanel key={selected._id} conversationId={selected._id} height="100%" onRead={markLocalRead} />
+        </Box>
+        {!isMobile && membersOpen && (
+          <Box
+            sx={{
+              width: 290,
+              flexShrink: 0,
+              borderLeft: '1px solid',
+              borderColor: 'divider',
+              minHeight: 0,
+            }}
+          >
+            <ConversationMembersPanel
+              key={selected._id}
+              conversationId={selected._id}
+              onClose={() => setMembersOpen(false)}
+              onMembersLoaded={setMemberCount}
+            />
+          </Box>
+        )}
       </Box>
+      {isMobile && (
+        <Drawer
+          anchor="right"
+          open={membersOpen}
+          onClose={() => setMembersOpen(false)}
+          PaperProps={{ sx: { width: 300, maxWidth: '85vw' } }}
+        >
+          <ConversationMembersPanel
+            key={selected._id}
+            conversationId={selected._id}
+            onClose={() => setMembersOpen(false)}
+            onMembersLoaded={setMemberCount}
+          />
+        </Drawer>
+      )}
     </Box>
   ) : (
     <EmptyState

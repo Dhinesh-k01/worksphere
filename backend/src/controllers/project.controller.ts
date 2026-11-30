@@ -63,3 +63,33 @@ export const addProjectAttachment = asyncHandler(
     res.status(200).json(ApiResponse.success(project, 'Attachment added'));
   }
 );
+
+export const listEligibleProjectMembers = asyncHandler(async (req: Request, res: Response) => {
+  const query = (res.locals.validatedQuery ?? {}) as { search?: string };
+  const employees = await projectService.listEligibleMembers(
+    req.params.id as string,
+    req.user!,
+    query.search
+  );
+  res.status(200).json(ApiResponse.success(employees, 'Eligible members fetched'));
+});
+
+export const addProjectMembers = asyncHandler(async (req: Request, res: Response) => {
+  const project = await projectService.addMembers(
+    req.params.id as string,
+    req.body.employeeIds,
+    req.user!,
+    getMeta(req)
+  );
+  res.status(200).json(ApiResponse.success(project, 'Project members added'));
+});
+
+export const removeProjectMember = asyncHandler(async (req: Request, res: Response) => {
+  const project = await projectService.removeMember(
+    req.params.id as string,
+    req.params.employeeId as string,
+    req.user!,
+    getMeta(req)
+  );
+  res.status(200).json(ApiResponse.success(project, 'Project member removed'));
+});
