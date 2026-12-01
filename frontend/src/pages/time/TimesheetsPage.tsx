@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -52,18 +53,31 @@ const TODAY_ISO = new Date().toISOString().slice(0, 10);
 export const TimesheetsPage = () => {
   const { showSuccess, showError } = useToast();
   const { hasPermission, hasAnyPermission } = usePermission();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canSubmit = hasPermission('timesheet.submit');
   const canApprove = hasPermission('timesheet.approve');
   const canViewTeam = hasAnyPermission(['timesheet.read.team', 'timesheet.approve']);
 
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(() =>
+    (searchParams.get('status') === 'submitted' || searchParams.get('scope') === 'team') && canViewTeam
+      ? 1
+      : 0
+  );
   const [items, setItems] = useState<TimesheetItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(10);
-  const [periodFilter, setPeriodFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [periodFilter, setPeriodFilter] = useState(() => searchParams.get('periodType') ?? '');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (tab === 1 && canViewTeam) next.set('scope', 'team');
+    if (periodFilter) next.set('periodType', periodFilter);
+    if (statusFilter) next.set('status', statusFilter);
+    setSearchParams(next, { replace: true });
+  }, [tab, canViewTeam, periodFilter, statusFilter, setSearchParams]);
 
   // Generator state
   const [genPeriodType, setGenPeriodType] = useState<TimesheetPeriodType>('weekly');

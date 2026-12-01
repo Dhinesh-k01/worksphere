@@ -1,6 +1,10 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { AxiosError } from 'axios';
-import { DashboardData, dashboardService } from '../../services/dashboardService';
+import {
+  DashboardData,
+  DashboardFilterParams,
+  dashboardService,
+} from '../../services/dashboardService';
 
 interface DashboardState {
   data: DashboardData | null;
@@ -16,9 +20,9 @@ const initialState: DashboardState = {
 
 export const fetchDashboardOverview = createAsyncThunk(
   'dashboard/fetchOverview',
-  async (_arg, { rejectWithValue }) => {
+  async (params: DashboardFilterParams | undefined, { rejectWithValue }) => {
     try {
-      return await dashboardService.getOverview();
+      return await dashboardService.getOverview(params ?? {});
     } catch (err) {
       const axiosErr = err as AxiosError<{ message?: string }>;
       return rejectWithValue(

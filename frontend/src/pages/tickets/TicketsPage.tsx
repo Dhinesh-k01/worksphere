@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -91,20 +92,35 @@ const isOverdue = (t: TicketItem) => {
 export const TicketsPage = () => {
   const { showSuccess, showError } = useToast();
   const { hasPermission } = usePermission();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canCreate = hasPermission('ticket.create');
   const canUpdate = hasPermission('ticket.update');
   const canAssign = hasPermission('ticket.assign');
   const canInternalNotes = hasPermission('ticket.internal_notes');
 
-  const [view, setView] = useState<TicketView>('my');
+  const [view, setView] = useState<TicketView>(() => {
+    const v = searchParams.get('view') as TicketView | null;
+    return v && ['my', 'assigned', 'project', 'client', 'overdue', 'resolved', 'all'].includes(v)
+      ? v
+      : 'my';
+  });
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(10);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '');
+  const [priorityFilter, setPriorityFilter] = useState(() => searchParams.get('priority') ?? '');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (view !== 'my') next.set('view', view);
+    if (search) next.set('search', search);
+    if (statusFilter) next.set('status', statusFilter);
+    if (priorityFilter) next.set('priority', priorityFilter);
+    setSearchParams(next, { replace: true });
+  }, [view, search, statusFilter, priorityFilter, setSearchParams]);
 
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [clients, setClients] = useState<ClientItem[]>([]);

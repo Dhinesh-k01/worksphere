@@ -25,7 +25,7 @@ import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined';
 import ViewKanbanOutlinedIcon from '@mui/icons-material/ViewKanbanOutlined';
 import { AxiosError } from 'axios';
 import { Controller, useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { DataTable, DataTableColumn } from '../../components/common/DataTable';
@@ -52,6 +52,7 @@ export const TasksPage = () => {
   const { user } = useAuth();
   const { hasPermission } = usePermission();
   const { showSuccess, showError } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -60,14 +61,38 @@ export const TasksPage = () => {
   const [totalItems, setTotalItems] = useState(0);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [search, setSearch] = useState('');
-  const [projectFilter, setProjectFilter] = useState('');
-  const [assigneeFilter, setAssigneeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [dueDateFrom, setDueDateFrom] = useState('');
-  const [dueDateTo, setDueDateTo] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [projectFilter, setProjectFilter] = useState(() => searchParams.get('projectId') ?? '');
+  const [assigneeFilter, setAssigneeFilter] = useState(() => searchParams.get('assigneeId') ?? '');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '');
+  const [overdueFilter, setOverdueFilter] = useState(() => searchParams.get('overdue') === 'true');
+  const [priorityFilter, setPriorityFilter] = useState(() => searchParams.get('priority') ?? '');
+  const [dueDateFrom, setDueDateFrom] = useState(() => searchParams.get('dueDateFrom') ?? '');
+  const [dueDateTo, setDueDateTo] = useState(() => searchParams.get('dueDateTo') ?? '');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search) next.set('search', search);
+    if (projectFilter) next.set('projectId', projectFilter);
+    if (assigneeFilter) next.set('assigneeId', assigneeFilter);
+    if (statusFilter) next.set('status', statusFilter);
+    if (overdueFilter) next.set('overdue', 'true');
+    if (priorityFilter) next.set('priority', priorityFilter);
+    if (dueDateFrom) next.set('dueDateFrom', dueDateFrom);
+    if (dueDateTo) next.set('dueDateTo', dueDateTo);
+    setSearchParams(next, { replace: true });
+  }, [
+    search,
+    projectFilter,
+    assigneeFilter,
+    statusFilter,
+    overdueFilter,
+    priorityFilter,
+    dueDateFrom,
+    dueDateTo,
+    setSearchParams,
+  ]);
 
   const [formOpen, setFormOpen] = useState(false);
   const navigate = useNavigate();
@@ -107,6 +132,7 @@ export const TasksPage = () => {
         projectId: projectFilter || undefined,
         assigneeId: assigneeFilter || undefined,
         status: statusFilter || undefined,
+        overdue: overdueFilter ? 'true' : undefined,
         priority: priorityFilter || undefined,
         dueDateFrom: dueDateFrom || undefined,
         dueDateTo: dueDateTo || undefined,
@@ -127,6 +153,7 @@ export const TasksPage = () => {
     projectFilter,
     assigneeFilter,
     statusFilter,
+    overdueFilter,
     priorityFilter,
     dueDateFrom,
     dueDateTo,
@@ -399,13 +426,14 @@ export const TasksPage = () => {
         }}
         searchPlaceholder="Search tasks by title or description..."
         hasActiveFilters={Boolean(
-          projectFilter || assigneeFilter || statusFilter || priorityFilter || dueDateFrom || dueDateTo
+          projectFilter || assigneeFilter || statusFilter || overdueFilter || priorityFilter || dueDateFrom || dueDateTo
         )}
         activeFilterCount={
           [
             projectFilter,
             assigneeFilter,
             statusFilter,
+            overdueFilter ? 'overdue' : '',
             priorityFilter,
             dueDateFrom,
             dueDateTo,
@@ -415,6 +443,7 @@ export const TasksPage = () => {
           setProjectFilter('');
           setAssigneeFilter('');
           setStatusFilter('');
+          setOverdueFilter(false);
           setPriorityFilter('');
           setDueDateFrom('');
           setDueDateTo('');
@@ -425,6 +454,7 @@ export const TasksPage = () => {
           setProjectFilter('');
           setAssigneeFilter('');
           setStatusFilter('');
+          setOverdueFilter(false);
           setPriorityFilter('');
           setDueDateFrom('');
           setDueDateTo('');

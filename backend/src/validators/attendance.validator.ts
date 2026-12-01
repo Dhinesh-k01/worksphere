@@ -22,6 +22,7 @@ export const checkOutSchema = z.object({
 
 export const listAttendanceQuerySchema = paginationQuerySchema.extend({
   employeeId: objectIdSchema.optional(),
+  departmentId: objectIdSchema.optional(),
   dateKey: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'dateKey must be YYYY-MM-DD')
@@ -38,5 +39,5 @@ export const listAttendanceQuerySchema = paginationQuerySchema.extend({
     .string()
     .regex(/^\d{4}-\d{2}$/, 'month must be YYYY-MM')
     .optional(),
-  status: z.enum(['present', 'late', 'half_day', 'absent']).optional(),
+  status: z.enum(['present', 'late', 'half_day', 'absent', 'missing_checkout']).optional(),
 });

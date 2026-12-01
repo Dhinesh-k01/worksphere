@@ -3,6 +3,12 @@
  * place avoids typos between routes, services, seed and migration scripts.
  */
 export const PERMISSIONS = {
+  // Dashboards (centralized, default-deny until assigned in Roles & Permissions)
+  DASHBOARD_MANAGEMENT_VIEW: 'dashboard.management.view',
+  DASHBOARD_HR_VIEW: 'dashboard.hr.view',
+  DASHBOARD_PROJECT_MANAGER_VIEW: 'dashboard.project_manager.view',
+  DASHBOARD_TEAM_LEADER_VIEW: 'dashboard.team_leader.view',
+  DASHBOARD_EMPLOYEE_VIEW: 'dashboard.employee.view',
   // Leave balances
   LEAVE_BALANCE_READ: 'leave.balance.read',
   LEAVE_BALANCE_MANAGE: 'leave.balance.manage',
@@ -85,6 +91,11 @@ export const PERMISSIONS = {
 } as const;
 
 export const ADVANCED_PERMISSION_DEFINITIONS = [
+  { key: PERMISSIONS.DASHBOARD_MANAGEMENT_VIEW, module: 'dashboard', description: 'View Management / Director Dashboard' },
+  { key: PERMISSIONS.DASHBOARD_HR_VIEW, module: 'dashboard', description: 'View HR Dashboard' },
+  { key: PERMISSIONS.DASHBOARD_PROJECT_MANAGER_VIEW, module: 'dashboard', description: 'View Project Manager Dashboard' },
+  { key: PERMISSIONS.DASHBOARD_TEAM_LEADER_VIEW, module: 'dashboard', description: 'View Team Leader Dashboard' },
+  { key: PERMISSIONS.DASHBOARD_EMPLOYEE_VIEW, module: 'dashboard', description: 'View Employee Dashboard' },
   { key: PERMISSIONS.LEAVE_BALANCE_READ, module: 'leave', description: "View any employee's leave balance and history" },
   { key: PERMISSIONS.LEAVE_BALANCE_MANAGE, module: 'leave', description: 'Adjust employee leave allocations and carry-forward' },
   { key: PERMISSIONS.PROJECT_VIEW_ALL, module: 'project', description: 'View all projects and tasks regardless of membership' },

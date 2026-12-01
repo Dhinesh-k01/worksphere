@@ -68,6 +68,7 @@ export const addProjectAttachmentSchema = z.object({
 
 export const listProjectsQuerySchema = paginationQuerySchema.extend({
   status: z.enum(PROJECT_STATUSES).optional(),
+  delayed: z.enum(['true', 'false']).optional(),
   priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   managerId: objectIdSchema.optional(),
   clientId: objectIdSchema.optional(),

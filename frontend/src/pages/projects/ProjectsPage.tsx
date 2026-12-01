@@ -31,7 +31,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { AxiosError } from 'axios';
 import { Controller, useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { DataTable, DataTableColumn } from '../../components/common/DataTable';
@@ -58,6 +58,7 @@ const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
 export const ProjectsPage = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = usePermission();
   const { showSuccess, showError } = useToast();
 
@@ -67,14 +68,38 @@ export const ProjectsPage = () => {
   const [totalItems, setTotalItems] = useState(0);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [managerFilter, setManagerFilter] = useState('');
-  const [clientFilter, setClientFilter] = useState('');
-  const [startDateFrom, setStartDateFrom] = useState('');
-  const [startDateTo, setStartDateTo] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '');
+  const [delayedFilter, setDelayedFilter] = useState(() => searchParams.get('delayed') === 'true');
+  const [priorityFilter, setPriorityFilter] = useState(() => searchParams.get('priority') ?? '');
+  const [managerFilter, setManagerFilter] = useState(() => searchParams.get('managerId') ?? '');
+  const [clientFilter, setClientFilter] = useState(() => searchParams.get('clientId') ?? '');
+  const [startDateFrom, setStartDateFrom] = useState(() => searchParams.get('startDateFrom') ?? '');
+  const [startDateTo, setStartDateTo] = useState(() => searchParams.get('startDateTo') ?? '');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search) next.set('search', search);
+    if (statusFilter) next.set('status', statusFilter);
+    if (delayedFilter) next.set('delayed', 'true');
+    if (priorityFilter) next.set('priority', priorityFilter);
+    if (managerFilter) next.set('managerId', managerFilter);
+    if (clientFilter) next.set('clientId', clientFilter);
+    if (startDateFrom) next.set('startDateFrom', startDateFrom);
+    if (startDateTo) next.set('startDateTo', startDateTo);
+    setSearchParams(next, { replace: true });
+  }, [
+    search,
+    statusFilter,
+    delayedFilter,
+    priorityFilter,
+    managerFilter,
+    clientFilter,
+    startDateFrom,
+    startDateTo,
+    setSearchParams,
+  ]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProjectItem | null>(null);
@@ -128,7 +153,8 @@ export const ProjectsPage = () => {
         page: page + 1,
         limit: rowsPerPage,
         search: search || undefined,
-        status: statusFilter || undefined,
+        status: delayedFilter ? undefined : statusFilter || undefined,
+        delayed: delayedFilter ? 'true' : undefined,
         priority: priorityFilter || undefined,
         managerId: managerFilter || undefined,
         clientId: clientFilter || undefined,
@@ -148,6 +174,7 @@ export const ProjectsPage = () => {
     rowsPerPage,
     search,
     statusFilter,
+    delayedFilter,
     priorityFilter,
     managerFilter,
     clientFilter,
@@ -516,15 +543,16 @@ export const ProjectsPage = () => {
         }}
         searchPlaceholder="Search by project name or code..."
         hasActiveFilters={Boolean(
-          statusFilter || priorityFilter || managerFilter || clientFilter || startDateFrom || startDateTo
+          statusFilter || delayedFilter || priorityFilter || managerFilter || clientFilter || startDateFrom || startDateTo
         )}
         activeFilterCount={
-          [statusFilter, priorityFilter, managerFilter, clientFilter, startDateFrom, startDateTo].filter(
+          [statusFilter, delayedFilter ? 'delayed' : '', priorityFilter, managerFilter, clientFilter, startDateFrom, startDateTo].filter(
             Boolean
           ).length
         }
         onClearFiltersOnly={() => {
           setStatusFilter('');
+          setDelayedFilter(false);
           setPriorityFilter('');
           setManagerFilter('');
           setClientFilter('');
@@ -535,6 +563,7 @@ export const ProjectsPage = () => {
         onClearAll={() => {
           setSearch('');
           setStatusFilter('');
+          setDelayedFilter(false);
           setPriorityFilter('');
           setManagerFilter('');
           setClientFilter('');

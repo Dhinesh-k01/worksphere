@@ -10,7 +10,14 @@ import { ToastProvider } from './components/common/ToastProvider';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PermissionRoute } from './components/PermissionRoute';
 import { MainLayout } from './layouts/MainLayout';
-import { DashboardPage } from './pages/DashboardPage';
+import {
+  DashboardLandingRedirect,
+  EmployeeDashboardPage,
+  HrDashboardPage,
+  ManagementDashboardPage,
+  ProjectManagerDashboardPage,
+  TeamLeaderDashboardPage,
+} from './pages/DashboardPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { AcceptInvitePage } from './pages/auth/AcceptInvitePage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
@@ -61,7 +68,32 @@ export function App() {
 
                   <Route element={<ProtectedRoute />}>
                     <Route element={<MainLayout />}>
-                      <Route path="/" element={<DashboardPage />} />
+                      <Route path="/" element={<DashboardLandingRedirect />} />
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['dashboard.management.view']} />}
+                      >
+                        <Route path="/dashboard/management" element={<ManagementDashboardPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['dashboard.hr.view']} />}
+                      >
+                        <Route path="/dashboard/hr" element={<HrDashboardPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['dashboard.project_manager.view']} />}
+                      >
+                        <Route path="/dashboard/project-manager" element={<ProjectManagerDashboardPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['dashboard.team_leader.view']} />}
+                      >
+                        <Route path="/dashboard/team-leader" element={<TeamLeaderDashboardPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['dashboard.employee.view']} />}
+                      >
+                        <Route path="/dashboard/employee" element={<EmployeeDashboardPage />} />
+                      </Route>
                       <Route path="/profile" element={<ProfileSettingsPage />} />
                       <Route
                         element={<PermissionRoute requiredPermissions={['employee.read']} />}

@@ -78,6 +78,7 @@ export class ProjectService {
     pagination: PaginationOptions,
     filters: {
       status?: string;
+      delayed?: string;
       priority?: string;
       managerId?: string;
       clientId?: string;
@@ -88,7 +89,12 @@ export class ProjectService {
     }
   ) {
     const query: Record<string, unknown> = {};
-    if (filters.status) query.status = filters.status;
+    if (filters.delayed === 'true') {
+      query.status = { $in: ['planning', 'not_started', 'active'] };
+      query.endDate = { $lt: new Date() };
+    } else if (filters.status) {
+      query.status = filters.status;
+    }
     if (filters.priority) query.priority = filters.priority;
     if (filters.managerId) query.managerId = filters.managerId;
     if (filters.clientId) query.clientId = filters.clientId;

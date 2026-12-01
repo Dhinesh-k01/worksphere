@@ -620,3 +620,69 @@
 
 
 
+
+---
+
+## Enterprise Intelligence Dashboard (Director, HR, PM, Team Leader & Employee)
+
+### Modules & Data Sources Inspected
+- **Inspected Models**: `Employee`, `Department`, `Project`, `ProjectAssignment`, `ProjectMilestone`, `Task`, `Attendance`, `LeaveRequest`, `EmployeeLeaveBalance`, `Holiday`, `TimeEntry`, `Timesheet`, `ActiveTimer`, `Ticket`, `Meeting`, `OrganizationalEvent`, `Reimbursement`, `Reminder`, `Notification`, and `AuditLog`.
+- **Reused Services**: `projectProgress.service.ts` (`Project.progress` = `Completed Eligible Tasks / Total Eligible Tasks * 100`, excluding cancelled tasks and excluding `in_review`/overdue non-completed tasks), `celebrations.service.ts` (upcoming birthdays & work anniversaries), `orgTime.ts` (`getOrgDateKey`, `getOrgTimeParts`), and `cache.service.ts`.
+
+### Metrics, Formulas & Missing Data Dependencies
+- **Employee Strength**: Total, active (`active`), on-leave (`on_leave`), inactive (`inactive + terminated`), joiners (`joiningDate` in range), exits (`inactive`/`terminated` with `updatedAt` in range). **Waterfall reconciliation**: `Opening = Closing - Joiners + Exits`, `Opening + Joiners - Exits = Closing`.
+  - *Missing dependency*: `Employee` does not store a dedicated `exitDate` field, so `updatedAt` on `inactive`/`terminated` records is used as the exit timestamp proxy.
+- **Attendance Percentage**: `(present + late + half_day * 0.5) / eligible_records * 100`. Holidays and approved leave are excluded from absences.
+- **Resource Utilization**: `Actual Tracked Hours / Available Capacity Hours * 100`, where `Available Capacity = activeEmployees * workingDaysInRange * 8` (excluding weekends and active `Holiday` records). Allocated hours (`ProjectAssignment.estimatedWorkingHours`), billable hours, and non-billable hours are tracked separately.
+- **Project Effort Variance**: Shows `Project.estimatedHours` vs `TimeEntry` actual tracked hours (`durationMinutes / 60`).
+  - *Missing dependency*: `Project` does not store historical scope-change adjustment logs, so Estimated vs Actual grouped bars are shown instead of a fabricated scope-variance waterfall.
+- **Task Performance**: `todo`, `in_progress`, `in_review`, `completed`, and `overdue` (`status !== 'completed' && dueDate < now`). `TaskStatus` does not include a `'blocked'` enum value (`blockedTasks = 0`).
+- **Pending Approvals**: Aggregated across `LeaveRequest` (`pending`), `Timesheet` (`submitted` / `resubmitted`), `Reimbursement` (`submitted` / `under_review`), and `TimeEntry` (`approvalStatus: 'pending'`).
+
+### Role-Based APIs & RBAC
+- `GET /api/v1/dashboard` (auto-resolves authorized role view or accepts `?view=...` if permitted)
+- `GET /api/v1/dashboard/director`
+- `GET /api/v1/dashboard/hr`
+- `GET /api/v1/dashboard/project-manager`
+- `GET /api/v1/dashboard/team-leader`
+- `GET /api/v1/dashboard/employee`
+- **Security**: `resolveDashboardView` enforces strict RBAC, prevents employees from accessing organization-wide management views (`403`), and blocks `client` portal users (`403`) from all internal dashboards. Cache keys are scoped by `view`, user/org scope, and active filter parameters.
+
+### Charts & Frontend Features Implemented
+- **Director & HR Intelligence Views**: [DirectorDashboardView.tsx](frontend/src/components/dashboard/DirectorDashboardView.tsx), [HrDashboardView.tsx](frontend/src/components/dashboard/HrDashboardView.tsx), [HeadcountWaterfallChart.tsx](frontend/src/components/dashboard/HeadcountWaterfallChart.tsx), [WeekdayAttendanceHeatmap.tsx](frontend/src/components/dashboard/WeekdayAttendanceHeatmap.tsx), [DashboardAlertsPanel.tsx](frontend/src/components/dashboard/DashboardAlertsPanel.tsx), [KpiMetricCard.tsx](frontend/src/components/dashboard/KpiMetricCard.tsx).
+- **PM, Team Leader & Employee Views**: [RoleSecondaryViews.tsx](frontend/src/components/dashboard/RoleSecondaryViews.tsx).
+- **Global Filters, Drill-Downs & Exports**: [DashboardPage.tsx](frontend/src/pages/DashboardPage.tsx) supports Date Range (`Today`, `This Week`, `This Month`, `Previous Month`, `This Quarter`, `This Year`, `Custom`), Department, Project, Project Manager filters, Clear Filters, multi-role view switching for authorized leaders, click-through navigation on KPIs/charts/alerts, CSV export (including reporting period & filters), and print-friendly layout.
+
+### Verification
+- `backend/src/tests/dashboard.unit.test.ts` covers RBAC view resolution, client blocking, employee isolation, reporting date-range & holiday working-day calculations, Zod filter validation, and unauthenticated `401` checks.
+
+---
+
+## Separate Role-Based Dashboard Pages, Centralized Permissions & Complete Drill-Down Navigation
+
+### 1. Separate Dashboard Pages & Sidebar Menu Registry
+- Removed tab/chip-based dashboard switching in [DashboardPage.tsx](frontend/src/pages/DashboardPage.tsx) and introduced dedicated role pages (`ManagementDashboardPage`, `HrDashboardPage`, `ProjectManagerDashboardPage`, `TeamLeaderDashboardPage`, `EmployeeDashboardPage`) plus `DashboardLandingRedirect` on `/`.
+- Registered 5 independent Overview items in [backend/src/config/menuRegistry.ts](backend/src/config/menuRegistry.ts) and [frontend/src/config/menuRegistry.tsx](frontend/src/config/menuRegistry.tsx) (keeping `'dashboard'` in `LEGACY_MENU_KEYS` for backward compatibility):
+  - `dashboard_management` (`/dashboard/management` -> `dashboard.management.view`)
+  - `dashboard_hr` (`/dashboard/hr` -> `dashboard.hr.view`)
+  - `dashboard_project_manager` (`/dashboard/project-manager` -> `dashboard.project_manager.view`)
+  - `dashboard_team_leader` (`/dashboard/team-leader` -> `dashboard.team_leader.view`)
+  - `dashboard_employee` (`/dashboard/employee` -> `dashboard.employee.view`)
+
+### 2. Centralized Roles & Permissions (Default-Deny)
+- Added all 5 `dashboard.*.view` permission keys to `PERMISSIONS` and `ADVANCED_PERMISSION_DEFINITIONS` in [backend/src/config/permissions.ts](backend/src/config/permissions.ts).
+- Preserved existing role assignments (new dashboard permissions default to denied for non-Super-Admin roles until configured by Super Admin in Roles & Permissions).
+- Protected every backend dashboard route in [backend/src/routes/dashboard.routes.ts](backend/src/routes/dashboard.routes.ts) with `requirePermissions(...)` and every frontend route in [frontend/src/App.tsx](frontend/src/App.tsx) with `<PermissionRoute />`.
+
+### 3. Complete Drill-Down Navigation & Destination Filter Sync
+- Added [dashboardDrilldown.ts](frontend/src/utils/dashboardDrilldown.ts) and wired click-through URL query navigation on KPI cards, Pie/Donut segments, Bar/Stacked Bar segments, Line/Area points, Waterfall joiners/exits bars, Heatmap cells, Overdue ranking bars, and Pending Approval rows across [DirectorDashboardView.tsx](frontend/src/components/dashboard/DirectorDashboardView.tsx), [HrDashboardView.tsx](frontend/src/components/dashboard/HrDashboardView.tsx), and [RoleSecondaryViews.tsx](frontend/src/components/dashboard/RoleSecondaryViews.tsx).
+- Extended backend list APIs for `attendance` (`status: 'missing_checkout'`, `departmentId`) and `projects` (`delayed: 'true'`).
+- Integrated `useSearchParams` URL filter initialization and synchronization into [EmployeesPage.tsx](frontend/src/pages/employees/EmployeesPage.tsx), [ProjectsPage.tsx](frontend/src/pages/projects/ProjectsPage.tsx), [TasksPage.tsx](frontend/src/pages/tasks/TasksPage.tsx), [AttendanceLeavePage.tsx](frontend/src/pages/attendance/AttendanceLeavePage.tsx), [TimesheetsPage.tsx](frontend/src/pages/time/TimesheetsPage.tsx), [TicketsPage.tsx](frontend/src/pages/tickets/TicketsPage.tsx), and [ReimbursementsPage.tsx](frontend/src/pages/finance/ReimbursementsPage.tsx).
+
+---
+
+## Interconnected Enterprise Test Data Seed & Cleanup
+
+- Added idempotent seed script [seedTestData.ts](backend/src/scripts/seedTestData.ts) (`npm --prefix backend run seed:test-data`) and scoped cleanup script [cleanupTestData.ts](backend/src/scripts/cleanupTestData.ts) (`npm --prefix backend run cleanup:test-data`).
+- Enforces non-production guard (`NODE_ENV !== 'production'`), preserves existing Super Admin and user passwords, and seeds interconnected records across all WorkSphere modules anchored on the 5 employees (`IV-1200`–`IV-1204`), 5 departments, 4 clients, 4 projects, 14 tasks, 4 tickets, time entries, active timer, timesheets, attendance, leave requests/balances/transactions, holidays, chat, meetings, repository documents, reimbursements, EOD reports, events, notifications, reminders, and audit logs.
+- Created [WORKSPHERE_TEST_DATA_CATALOG.md](WORKSPHERE_TEST_DATA_CATALOG.md) and unit tests in [seedTestData.unit.test.ts](backend/src/tests/seedTestData.unit.test.ts).

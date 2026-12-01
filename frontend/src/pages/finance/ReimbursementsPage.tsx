@@ -1,4 +1,5 @@
 import { ChangeEvent, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -96,13 +97,18 @@ const formatMoney = (amount: number, currency = 'INR'): string => {
 export const ReimbursementsPage = () => {
   const { showSuccess, showError } = useToast();
   const { hasPermission } = usePermission();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canCreate = hasPermission('reimbursement.create');
   const canReadTeam = hasPermission('reimbursement.read_team');
   const canApprove = hasPermission('reimbursement.approve');
   const canPay = hasPermission('reimbursement.pay');
   const showTeamTab = canReadTeam || canApprove || canPay;
 
-  const [tab, setTab] = useState<'mine' | 'team'>('mine');
+  const [tab, setTab] = useState<'mine' | 'team'>(() =>
+    (searchParams.get('status') === 'submitted' || searchParams.get('scope') === 'team') && showTeamTab
+      ? 'team'
+      : 'mine'
+  );
   const [items, setItems] = useState<ReimbursementItem[]>([]);
   const [summary, setSummary] = useState<ReimbursementSummary>({
     totalClaimed: 0,
@@ -115,9 +121,22 @@ export const ReimbursementsPage = () => {
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<ReimbursementStatus | ''>('');
-  const [categoryFilter, setCategoryFilter] = useState<ReimbursementCategory | ''>('');
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [statusFilter, setStatusFilter] = useState<ReimbursementStatus | ''>(
+    () => (searchParams.get('status') as ReimbursementStatus | null) ?? ''
+  );
+  const [categoryFilter, setCategoryFilter] = useState<ReimbursementCategory | ''>(
+    () => (searchParams.get('category') as ReimbursementCategory | null) ?? ''
+  );
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (tab === 'team' && showTeamTab) next.set('scope', 'team');
+    if (search) next.set('search', search);
+    if (statusFilter) next.set('status', statusFilter);
+    if (categoryFilter) next.set('category', categoryFilter);
+    setSearchParams(next, { replace: true });
+  }, [tab, showTeamTab, search, statusFilter, categoryFilter, setSearchParams]);
 
   // Create expense dialog
   const [createOpen, setCreateOpen] = useState(false);

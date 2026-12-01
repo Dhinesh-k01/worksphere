@@ -108,7 +108,11 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
                   flexWrap: 'wrap',
                   gap: 1.5,
                   alignItems: 'center',
-                  '& > *': { width: { xs: '100%', sm: 185 }, flexShrink: 0 },
+                  flex: '1 1 auto',
+                  '& > .MuiFormControl-root, & > *': {
+                    width: { xs: '100%', sm: '185px !important' },
+                    flex: { xs: '1 1 100%', sm: '0 0 185px' },
+                  },
                 }}
               >
                 {children}

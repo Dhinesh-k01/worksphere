@@ -213,6 +213,7 @@ export class AttendanceService {
     pagination: PaginationOptions,
     filters: {
       employeeId?: string;
+      departmentId?: string;
       dateKey?: string;
       dateFrom?: string;
       dateTo?: string;
@@ -227,14 +228,17 @@ export class AttendanceService {
       query.employeeId = await this.resolveEmployeeId(user);
     } else if (filters.employeeId) {
       query.employeeId = filters.employeeId;
-    } else if (pagination.search) {
-      const matchingEmployees = await employeeRepository.findMany({
-        $or: [
+    } else if (filters.departmentId || pagination.search) {
+      const empFilter: Record<string, unknown> = {};
+      if (filters.departmentId) empFilter.departmentId = filters.departmentId;
+      if (pagination.search) {
+        empFilter.$or = [
           { firstName: { $regex: pagination.search, $options: 'i' } },
           { lastName: { $regex: pagination.search, $options: 'i' } },
           { employeeCode: { $regex: pagination.search, $options: 'i' } },
-        ],
-      });
+        ];
+      }
+      const matchingEmployees = await employeeRepository.findMany(empFilter);
       query.employeeId = { $in: matchingEmployees.map((e) => e._id) };
     }
 
@@ -249,7 +253,10 @@ export class AttendanceService {
       query.dateKey = { $regex: `^${filters.month}` };
     }
 
-    if (filters.status) {
+    if (filters.status === 'missing_checkout') {
+      query.checkInAt = { $ne: null };
+      query.checkOutAt = null;
+    } else if (filters.status) {
       query.status = filters.status;
     }
 

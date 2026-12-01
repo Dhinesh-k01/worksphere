@@ -35,13 +35,54 @@ export const MENU_CATEGORIES: MenuCategoryDef[] = [
 
 export const MENU_ITEMS: MenuItemDef[] = [
   {
-    id: 'dashboard',
-    label: 'Dashboard',
+    id: 'dashboard_management',
+    label: 'Management Dashboard',
     groupId: 'overview',
-    route: '/',
+    route: '/dashboard/management',
     icon: 'dashboard',
     order: 1,
     active: true,
+    permission: 'dashboard.management.view',
+  },
+  {
+    id: 'dashboard_hr',
+    label: 'HR Dashboard',
+    groupId: 'overview',
+    route: '/dashboard/hr',
+    icon: 'dashboard',
+    order: 2,
+    active: true,
+    permission: 'dashboard.hr.view',
+  },
+  {
+    id: 'dashboard_project_manager',
+    label: 'Project Manager Dashboard',
+    groupId: 'overview',
+    route: '/dashboard/project-manager',
+    icon: 'dashboard',
+    order: 3,
+    active: true,
+    permission: 'dashboard.project_manager.view',
+  },
+  {
+    id: 'dashboard_team_leader',
+    label: 'Team Leader Dashboard',
+    groupId: 'overview',
+    route: '/dashboard/team-leader',
+    icon: 'dashboard',
+    order: 4,
+    active: true,
+    permission: 'dashboard.team_leader.view',
+  },
+  {
+    id: 'dashboard_employee',
+    label: 'Employee Dashboard',
+    groupId: 'overview',
+    route: '/dashboard/employee',
+    icon: 'dashboard',
+    order: 5,
+    active: true,
+    permission: 'dashboard.employee.view',
   },
   {
     id: 'employees',
@@ -301,7 +342,7 @@ export const MENU_ITEMS: MenuItemDef[] = [
 ];
 
 /** Legacy menu keys retained for backward compatibility with existing Role documents. */
-export const LEGACY_MENU_KEYS = new Set<string>(['leave']);
+export const LEGACY_MENU_KEYS = new Set<string>(['leave', 'dashboard']);
 
 export const isKnownMenuKey = (key: string): boolean =>
   MENU_ITEMS.some((item) => item.id === key) || LEGACY_MENU_KEYS.has(key);

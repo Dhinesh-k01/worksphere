@@ -126,6 +126,7 @@ export const projectService = {
     limit?: number;
     search?: string;
     status?: string;
+    delayed?: string;
     priority?: string;
     managerId?: string;
     clientId?: string;

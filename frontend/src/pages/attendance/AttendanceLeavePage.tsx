@@ -67,6 +67,7 @@ const ATTENDANCE_STATUS_OPTIONS = [
   { value: 'late', label: 'Late' },
   { value: 'half_day', label: 'Half Day' },
   { value: 'absent', label: 'Absent' },
+  { value: 'missing_checkout', label: 'Missing Check-out' },
 ];
 const YEAR_OPTIONS = [CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map((y) => ({
   value: String(y),
@@ -88,10 +89,13 @@ export const AttendanceLeavePage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const canConfigure = hasPermission('attendance.reminder.configure');
-  const requestedTab = searchParams.get('tab') as TabKey | null;
+  const rawTab = searchParams.get('tab');
+  const normalizedTab = (
+    rawTab === 'records' ? 'attendance' : rawTab === 'leaves' ? 'leave' : rawTab
+  ) as TabKey | null;
   const tab: TabKey =
-    requestedTab && TABS.includes(requestedTab) && (requestedTab !== 'settings' || canConfigure)
-      ? requestedTab
+    normalizedTab && TABS.includes(normalizedTab) && (normalizedTab !== 'settings' || canConfigure)
+      ? normalizedTab
       : 'attendance';
   const setTab = (next: TabKey) => {
     const params = new URLSearchParams(searchParams);
@@ -108,9 +112,16 @@ export const AttendanceLeavePage = () => {
   const [attPage, setAttPage] = useState(0);
   const [attLimit, setAttLimit] = useState(10);
   const [attSearch, setAttSearch] = useState('');
-  const [attStatusFilter, setAttStatusFilter] = useState('');
-  const [attDateFrom, setAttDateFrom] = useState('');
-  const [attDateTo, setAttDateTo] = useState('');
+  const [attStatusFilter, setAttStatusFilter] = useState(() =>
+    tab === 'attendance' ? (searchParams.get('status') ?? '') : ''
+  );
+  const [attDateFrom, setAttDateFrom] = useState(() =>
+    searchParams.get('dateFrom') ?? searchParams.get('dateKey') ?? ''
+  );
+  const [attDateTo, setAttDateTo] = useState(() =>
+    searchParams.get('dateTo') ?? searchParams.get('dateKey') ?? ''
+  );
+  const [attDeptFilter] = useState(() => searchParams.get('departmentId') ?? '');
   const [attLoading, setAttLoading] = useState(true);
   const [checkingIn, setCheckingIn] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -123,11 +134,17 @@ export const AttendanceLeavePage = () => {
   const [leavePage, setLeavePage] = useState(0);
   const [leaveLimit, setLeaveLimit] = useState(10);
   const [leaveSearch, setLeaveSearch] = useState('');
-  const [leaveStatusFilter, setLeaveStatusFilter] = useState('');
-  const [leaveTypeFilter, setLeaveTypeFilter] = useState('');
+  const [leaveStatusFilter, setLeaveStatusFilter] = useState(() =>
+    tab === 'leave' ? (searchParams.get('status') ?? '') : ''
+  );
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState(() => searchParams.get('leaveTypeId') ?? '');
   const [leaveYearFilter, setLeaveYearFilter] = useState('');
-  const [leaveDateFrom, setLeaveDateFrom] = useState('');
-  const [leaveDateTo, setLeaveDateTo] = useState('');
+  const [leaveDateFrom, setLeaveDateFrom] = useState(() =>
+    tab === 'leave' ? (searchParams.get('dateFrom') ?? '') : ''
+  );
+  const [leaveDateTo, setLeaveDateTo] = useState(() =>
+    tab === 'leave' ? (searchParams.get('dateTo') ?? '') : ''
+  );
   const [leaveLoading, setLeaveLoading] = useState(false);
 
   const [applyOpen, setApplyOpen] = useState(false);
@@ -194,6 +211,7 @@ export const AttendanceLeavePage = () => {
           limit: attLimit,
           search: attSearch || undefined,
           status: attStatusFilter || undefined,
+          departmentId: attDeptFilter || undefined,
           dateFrom: attDateFrom || undefined,
           dateTo: attDateTo || undefined,
         }),
@@ -206,7 +224,7 @@ export const AttendanceLeavePage = () => {
     } finally {
       setAttLoading(false);
     }
-  }, [attPage, attLimit, attSearch, attStatusFilter, attDateFrom, attDateTo, showError]);
+  }, [attPage, attLimit, attSearch, attStatusFilter, attDeptFilter, attDateFrom, attDateTo, showError]);
 
   const loadBalances = useCallback(async () => {
     setBalancesLoading(true);

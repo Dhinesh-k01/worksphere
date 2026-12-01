@@ -25,6 +25,7 @@ import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { AxiosError } from 'axios';
 import { Controller, useForm } from 'react-hook-form';
+import { useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -66,20 +67,42 @@ const TODAY_ISO = new Date().toISOString().slice(0, 10);
 export const EmployeesPage = () => {
   const { hasPermission } = usePermission();
   const { showSuccess, showError } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [employees, setEmployees] = useState<EmployeeItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [search, setSearch] = useState('');
-  const [deptFilter, setDeptFilter] = useState('');
-  const [designationFilter, setDesignationFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [managerFilter, setManagerFilter] = useState('');
-  const [joiningDateFrom, setJoiningDateFrom] = useState('');
-  const [joiningDateTo, setJoiningDateTo] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [deptFilter, setDeptFilter] = useState(() => searchParams.get('departmentId') ?? '');
+  const [designationFilter, setDesignationFilter] = useState(() => searchParams.get('designation') ?? '');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('employmentStatus') ?? '');
+  const [managerFilter, setManagerFilter] = useState(() => searchParams.get('reportingManagerId') ?? '');
+  const [joiningDateFrom, setJoiningDateFrom] = useState(() => searchParams.get('joiningDateFrom') ?? '');
+  const [joiningDateTo, setJoiningDateTo] = useState(() => searchParams.get('joiningDateTo') ?? '');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search) next.set('search', search);
+    if (deptFilter) next.set('departmentId', deptFilter);
+    if (designationFilter) next.set('designation', designationFilter);
+    if (statusFilter) next.set('employmentStatus', statusFilter);
+    if (managerFilter) next.set('reportingManagerId', managerFilter);
+    if (joiningDateFrom) next.set('joiningDateFrom', joiningDateFrom);
+    if (joiningDateTo) next.set('joiningDateTo', joiningDateTo);
+    setSearchParams(next, { replace: true });
+  }, [
+    search,
+    deptFilter,
+    designationFilter,
+    statusFilter,
+    managerFilter,
+    joiningDateFrom,
+    joiningDateTo,
+    setSearchParams,
+  ]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<EmployeeItem | null>(null);
