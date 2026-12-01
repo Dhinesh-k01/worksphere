@@ -1,3 +1,4 @@
+import { ChangeEvent, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Avatar,
@@ -12,6 +13,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import { AxiosError } from 'axios';
 import { useForm } from 'react-hook-form';
@@ -21,6 +23,7 @@ import { LoadingButton } from '../../components/common/LoadingButton';
 import { EmployeeLeaveSection } from '../../components/leave/EmployeeLeaveSection';
 import { usePermission } from '../../hooks/usePermission';
 import { isSoundUnlocked, playNotificationSound } from '../../utils/notificationSound';
+import { uploadFileToStorage } from '../../utils/uploadHelper';
 import { useToast } from '../../components/common/ToastProvider';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/authService';
@@ -41,6 +44,8 @@ export const ProfileSettingsPage = () => {
   const { showSuccess, showError, showInfo } = useToast();
   const { hasPermission } = usePermission();
   const soundEnabled = useAppSelector((s) => s.notifications.soundEnabled);
+  const [photoUrl, setPhotoUrl] = useState(user?.profilePhotoUrl ?? '');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const profileForm = useForm<ProfileValues>({
     resolver: zodResolver(profileFormSchema),
@@ -61,9 +66,48 @@ export const ProfileSettingsPage = () => {
     },
   });
 
+  const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      showError('Please select a JPG, PNG, WebP, or GIF image');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showError('Profile photo must be 5 MB or smaller');
+      e.target.value = '';
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const { fileUrl } = await uploadFileToStorage(file, 'profiles');
+      setPhotoUrl(fileUrl);
+      await dispatch(
+        updateProfileUser({
+          firstName: user?.firstName ?? '',
+          lastName: user?.lastName ?? '',
+          profilePhotoUrl: fileUrl,
+        })
+      ).unwrap();
+      showSuccess('Profile photo updated');
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ message?: string }>;
+      showError(axiosErr.response?.data?.message || 'Unable to upload photo');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
   const onSaveProfile = async (values: ProfileValues) => {
     try {
-      await dispatch(updateProfileUser(values)).unwrap();
+      await dispatch(
+        updateProfileUser({
+          ...values,
+          profilePhotoUrl: photoUrl.trim(),
+        })
+      ).unwrap();
       showSuccess('Profile updated successfully');
     } catch (err) {
       const axiosErr = err as AxiosError<{ message?: string }>;
@@ -90,7 +134,7 @@ export const ProfileSettingsPage = () => {
     : 'WS';
 
   return (
-    <Box sx={{ maxWidth: 920 }}>
+    <Box sx={{ width: '100%' }}>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h4" gutterBottom>
           Profile &amp; Settings
@@ -109,11 +153,12 @@ export const ProfileSettingsPage = () => {
             sx={{ mb: 3 }}
           >
             <Avatar
+              src={photoUrl || user?.profilePhotoUrl || undefined}
               sx={{
-                width: 56,
-                height: 56,
+                width: 64,
+                height: 64,
                 bgcolor: 'primary.main',
-                fontSize: 20,
+                fontSize: 22,
                 fontWeight: 700,
               }}
             >
@@ -126,7 +171,7 @@ export const ProfileSettingsPage = () => {
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                 {user?.email}
               </Typography>
-              <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                 {user?.roles.map((r) => (
                   <Chip
                     key={r}
@@ -137,6 +182,34 @@ export const ProfileSettingsPage = () => {
                     sx={{ textTransform: 'capitalize' }}
                   />
                 ))}
+                <Button
+                  component="label"
+                  size="small"
+                  variant="outlined"
+                  startIcon={<PhotoCameraOutlinedIcon fontSize="small" />}
+                  disabled={uploadingPhoto}
+                >
+                  {uploadingPhoto ? 'Uploading...' : 'Upload Photo'}
+                  <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
+                </Button>
+                {(photoUrl || user?.profilePhotoUrl) && (
+                  <Button
+                    size="small"
+                    color="inherit"
+                    onClick={() => {
+                      setPhotoUrl('');
+                      void dispatch(
+                        updateProfileUser({
+                          firstName: user?.firstName ?? '',
+                          lastName: user?.lastName ?? '',
+                          profilePhotoUrl: '',
+                        })
+                      );
+                    }}
+                  >
+                    Use Initials
+                  </Button>
+                )}
               </Stack>
             </Box>
           </Stack>
@@ -165,6 +238,13 @@ export const ProfileSettingsPage = () => {
                   helperText={profileForm.formState.errors.lastName?.message}
                 />
               </Stack>
+              <TextField
+                label="Profile Photo URL (Optional)"
+                value={photoUrl}
+                onChange={(e) => setPhotoUrl(e.target.value)}
+                placeholder="https://... (leave blank to display your initials)"
+                fullWidth
+              />
               <TextField
                 label="Email Address"
                 value={user?.email ?? ''}

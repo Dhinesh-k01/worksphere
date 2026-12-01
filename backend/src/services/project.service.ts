@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { Conversation, ConversationMember, Employee, Task } from '../models/index.js';
+import { Client, Conversation, ConversationMember, Employee, ProjectMilestone, Task } from '../models/index.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { departmentRepository } from '../repositories/department.repository.js';
 import { employeeRepository } from '../repositories/employee.repository.js';
@@ -22,6 +22,7 @@ import { notificationService } from './notification.service.js';
 
 export class ProjectService {
   private async validateProjectReferences(input: {
+    clientId?: string | null;
     managerId?: string;
     teamLeaderId?: string | null;
     memberIds?: string[];
@@ -31,6 +32,13 @@ export class ProjectService {
   }) {
     if (input.startDate && input.endDate && input.endDate < input.startDate) {
       throw new ApiError(400, 'Project end date cannot be earlier than start date');
+    }
+
+    if (input.clientId) {
+      const client = await Client.findById(input.clientId, { _id: 1, isActive: 1 }).lean();
+      if (!client) {
+        throw new ApiError(400, 'Referenced client does not exist');
+      }
     }
 
     if (input.managerId) {
@@ -72,6 +80,7 @@ export class ProjectService {
       status?: string;
       priority?: string;
       managerId?: string;
+      clientId?: string;
       startDateFrom?: string;
       startDateTo?: string;
       endDateFrom?: string;
@@ -82,6 +91,7 @@ export class ProjectService {
     if (filters.status) query.status = filters.status;
     if (filters.priority) query.priority = filters.priority;
     if (filters.managerId) query.managerId = filters.managerId;
+    if (filters.clientId) query.clientId = filters.clientId;
     if (filters.startDateFrom || filters.startDateTo) {
       const startRange: Record<string, Date> = {};
       if (filters.startDateFrom) startRange.$gte = new Date(filters.startDateFrom);
@@ -127,15 +137,22 @@ export class ProjectService {
       name: string;
       code: string;
       description?: string;
+      clientId?: string | null;
       managerId: string;
       teamLeaderId?: string | null;
       memberIds: string[];
       departmentId?: string | null;
       startDate: Date;
       endDate?: Date | null;
+      actualCompletionDate?: Date | null;
       budget?: number;
+      estimatedHours?: number;
+      technologyCategory?: string;
+      repositoryUrl?: string;
+      excludeCancelledInProgress?: boolean;
+      autoCompleteOn100?: boolean;
       priority: 'low' | 'medium' | 'high' | 'critical';
-      status: 'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled';
+      status: 'planning' | 'not_started' | 'active' | 'on_hold' | 'completed' | 'cancelled';
       progress: number;
     },
     actorUserId: string,
@@ -152,6 +169,7 @@ export class ProjectService {
       name: input.name,
       code: input.code,
       description: input.description ?? '',
+      clientId: input.clientId ? (input.clientId as unknown as never) : null,
       managerId: input.managerId as unknown as never,
       teamLeaderId: input.teamLeaderId ? (input.teamLeaderId as unknown as never) : undefined,
       memberIds: Array.from(new Set(input.memberIds)) as unknown as never[],
@@ -160,7 +178,14 @@ export class ProjectService {
         : undefined,
       startDate: input.startDate,
       endDate: input.endDate ?? undefined,
+      actualCompletionDate:
+        input.actualCompletionDate ?? (input.status === 'completed' ? new Date() : undefined),
       budget: input.budget,
+      estimatedHours: input.estimatedHours,
+      technologyCategory: input.technologyCategory ?? '',
+      repositoryUrl: input.repositoryUrl ?? '',
+      excludeCancelledInProgress: input.excludeCancelledInProgress ?? true,
+      autoCompleteOn100: input.autoCompleteOn100 ?? false,
       priority: input.priority,
       status: input.status,
       progress: 0,
@@ -209,6 +234,7 @@ export class ProjectService {
         : (existing.endDate as Date | undefined);
 
     await this.validateProjectReferences({
+      clientId: input.clientId as string | null | undefined,
       managerId: input.managerId as string | undefined,
       teamLeaderId: input.teamLeaderId as string | null | undefined,
       memberIds: input.memberIds as string[] | undefined,
@@ -226,11 +252,24 @@ export class ProjectService {
     if (input.teamLeaderId === null) {
       delete updatePayload.teamLeaderId;
     }
+    if (input.status === 'completed' && existing.status !== 'completed' && !input.actualCompletionDate) {
+      updatePayload.actualCompletionDate = new Date();
+    } else if (input.status && input.status !== 'completed' && existing.status === 'completed') {
+      updatePayload.actualCompletionDate = null;
+    }
 
     await projectRepository.updateById(id, {
       $set: updatePayload,
       ...(input.teamLeaderId === null ? { $unset: { teamLeaderId: 1 } } : {}),
     });
+
+    if (
+      input.excludeCancelledInProgress !== undefined &&
+      input.excludeCancelledInProgress !== existing.excludeCancelledInProgress
+    ) {
+      const { projectProgressService } = await import('./projectProgress.service.js');
+      await projectProgressService.recalculate(id, { actorUserId });
+    }
 
     await auditLogRepository.create({
       actorUserId: actorUserId as unknown as never,
@@ -554,6 +593,217 @@ export class ProjectService {
     });
 
     return updated;
+  }
+
+  async listMilestones(projectId: string, actor: AuthenticatedUser) {
+    const project = await projectRepository.findById(projectId);
+    if (!project || !(await accessService.canAccessProject(actor, project as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+    return ProjectMilestone.find({ projectId: new Types.ObjectId(projectId) })
+      .sort({ order: 1, dueDate: 1 })
+      .lean()
+      .exec();
+  }
+
+  async createMilestone(
+    projectId: string,
+    input: {
+      title: string;
+      description?: string;
+      dueDate: Date;
+      status?: 'pending' | 'in_progress' | 'completed' | 'delayed';
+      order?: number;
+      clientVisible?: boolean;
+    },
+    actor: AuthenticatedUser,
+    meta: RequestMeta
+  ) {
+    const project = await projectRepository.findById(projectId);
+    if (!project || !(await accessService.canAccessProject(actor, project as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+    if (!accessService.canViewAllProjects(actor)) {
+      const employeeId = await accessService.resolveEmployeeId(actor);
+      const relation = accessService.getProjectRelation(project as never, employeeId);
+      if (!relation.isManager && !relation.isTeamLeader) {
+        throw new ApiError(403, 'Only project managers or team leaders can manage milestones');
+      }
+    }
+
+    const created = await ProjectMilestone.create({
+      projectId: new Types.ObjectId(projectId),
+      title: input.title.trim(),
+      description: input.description?.trim() ?? '',
+      dueDate: input.dueDate,
+      status: input.status ?? 'pending',
+      completedAt: input.status === 'completed' ? new Date() : undefined,
+      order: input.order ?? 0,
+      clientVisible: input.clientVisible ?? true,
+      createdBy: new Types.ObjectId(actor.userId),
+    });
+
+    await auditLogRepository.create({
+      actorUserId: actor.userId as unknown as never,
+      action: 'project.milestone_create',
+      entityType: 'Project',
+      entityId: projectId as unknown as never,
+      metadata: { milestoneId: String(created._id), title: created.title },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return created.toObject();
+  }
+
+  async updateMilestone(
+    projectId: string,
+    milestoneId: string,
+    input: {
+      title?: string;
+      description?: string;
+      dueDate?: Date;
+      status?: 'pending' | 'in_progress' | 'completed' | 'delayed';
+      order?: number;
+      clientVisible?: boolean;
+    },
+    actor: AuthenticatedUser,
+    meta: RequestMeta
+  ) {
+    const project = await projectRepository.findById(projectId);
+    if (!project || !(await accessService.canAccessProject(actor, project as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+    if (!accessService.canViewAllProjects(actor)) {
+      const employeeId = await accessService.resolveEmployeeId(actor);
+      const relation = accessService.getProjectRelation(project as never, employeeId);
+      if (!relation.isManager && !relation.isTeamLeader) {
+        throw new ApiError(403, 'Only project managers or team leaders can manage milestones');
+      }
+    }
+
+    const existing = await ProjectMilestone.findOne({
+      _id: new Types.ObjectId(milestoneId),
+      projectId: new Types.ObjectId(projectId),
+    });
+    if (!existing) {
+      throw new ApiError(404, 'Milestone not found');
+    }
+
+    if (input.title !== undefined) existing.title = input.title.trim();
+    if (input.description !== undefined) existing.description = input.description.trim();
+    if (input.dueDate !== undefined) existing.dueDate = input.dueDate;
+    if (input.order !== undefined) existing.order = input.order;
+    if (input.clientVisible !== undefined) existing.clientVisible = input.clientVisible;
+    if (input.status !== undefined) {
+      existing.status = input.status;
+      existing.completedAt = input.status === 'completed' ? new Date() : undefined;
+    }
+
+    await existing.save();
+
+    await auditLogRepository.create({
+      actorUserId: actor.userId as unknown as never,
+      action: 'project.milestone_update',
+      entityType: 'Project',
+      entityId: projectId as unknown as never,
+      metadata: { milestoneId, status: existing.status },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return existing.toObject();
+  }
+
+  async deleteMilestone(
+    projectId: string,
+    milestoneId: string,
+    actor: AuthenticatedUser,
+    meta: RequestMeta
+  ) {
+    const project = await projectRepository.findById(projectId);
+    if (!project || !(await accessService.canAccessProject(actor, project as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+    if (!accessService.canViewAllProjects(actor)) {
+      const employeeId = await accessService.resolveEmployeeId(actor);
+      const relation = accessService.getProjectRelation(project as never, employeeId);
+      if (!relation.isManager && !relation.isTeamLeader) {
+        throw new ApiError(403, 'Only project managers or team leaders can manage milestones');
+      }
+    }
+
+    const deleted = await ProjectMilestone.findOneAndDelete({
+      _id: new Types.ObjectId(milestoneId),
+      projectId: new Types.ObjectId(projectId),
+    });
+    if (!deleted) {
+      throw new ApiError(404, 'Milestone not found');
+    }
+
+    await auditLogRepository.create({
+      actorUserId: actor.userId as unknown as never,
+      action: 'project.milestone_delete',
+      entityType: 'Project',
+      entityId: projectId as unknown as never,
+      metadata: { milestoneId, title: deleted.title },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return { deleted: true, milestoneId };
+  }
+
+  async getProjectAnalytics(projectId: string, actor: AuthenticatedUser) {
+    const project = await projectRepository.findById(projectId);
+    if (!project || !(await accessService.canAccessProject(actor, project as never))) {
+      throw new ApiError(404, 'Project not found');
+    }
+
+    const pid = new Types.ObjectId(projectId);
+    const now = new Date();
+    const [statusAgg, overdueCount, milestones] = await Promise.all([
+      Task.aggregate<{ _id: string; count: number }>([
+        { $match: { projectId: pid } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+      Task.countDocuments({
+        projectId: pid,
+        status: { $ne: 'completed' },
+        dueDate: { $lt: now },
+      }),
+      ProjectMilestone.find({ projectId: pid }).select('status dueDate').lean(),
+    ]);
+
+    const taskBreakdown: Record<string, number> = {
+      todo: 0,
+      in_progress: 0,
+      in_review: 0,
+      completed: 0,
+      cancelled: 0,
+    };
+    for (const row of statusAgg) {
+      taskBreakdown[row._id] = row.count;
+    }
+
+    const milestoneSummary = {
+      total: milestones.length,
+      completed: milestones.filter((m) => m.status === 'completed').length,
+      delayed: milestones.filter(
+        (m) => m.status === 'delayed' || (m.status !== 'completed' && new Date(m.dueDate) < now)
+      ).length,
+    };
+
+    return {
+      projectId,
+      progress: project.progress ?? 0,
+      completedTaskCount: project.completedTaskCount ?? 0,
+      totalTaskCount: project.totalTaskCount ?? 0,
+      estimatedHours: project.estimatedHours ?? 0,
+      overdueTaskCount: overdueCount,
+      taskBreakdown,
+      milestoneSummary,
+    };
   }
 }
 

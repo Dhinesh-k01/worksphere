@@ -1,7 +1,7 @@
 import { Document, Schema, Types, model } from 'mongoose';
 
 export type ProjectPriority = 'low' | 'medium' | 'high' | 'critical';
-export type ProjectStatus = 'planning' | 'active' | 'on_hold' | 'completed' | 'cancelled';
+export type ProjectStatus = 'planning' | 'not_started' | 'active' | 'on_hold' | 'completed' | 'cancelled';
 
 export interface IProjectAttachment {
   name: string;
@@ -16,6 +16,7 @@ export interface IProject extends Document {
   name: string;
   code: string;
   description?: string;
+  clientId?: Types.ObjectId | null;
   managerId: Types.ObjectId;
   /** Team Leader of the project (Employee). Optional. */
   teamLeaderId?: Types.ObjectId;
@@ -23,7 +24,13 @@ export interface IProject extends Document {
   departmentId?: Types.ObjectId;
   startDate: Date;
   endDate?: Date;
+  actualCompletionDate?: Date;
   budget?: number;
+  estimatedHours?: number;
+  technologyCategory?: string;
+  repositoryUrl?: string;
+  excludeCancelledInProgress: boolean;
+  autoCompleteOn100: boolean;
   priority: ProjectPriority;
   status: ProjectStatus;
   progress: number;
@@ -65,6 +72,11 @@ const projectSchema = new Schema<IProject>(
       default: '',
       trim: true,
     },
+    clientId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Client',
+      default: null,
+    },
     managerId: {
       type: Schema.Types.ObjectId,
       ref: 'Employee',
@@ -91,9 +103,34 @@ const projectSchema = new Schema<IProject>(
     endDate: {
       type: Date,
     },
+    actualCompletionDate: {
+      type: Date,
+    },
     budget: {
       type: Number,
       min: 0,
+    },
+    estimatedHours: {
+      type: Number,
+      min: 0,
+    },
+    technologyCategory: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    repositoryUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    excludeCancelledInProgress: {
+      type: Boolean,
+      default: true,
+    },
+    autoCompleteOn100: {
+      type: Boolean,
+      default: false,
     },
     priority: {
       type: String,
@@ -102,7 +139,7 @@ const projectSchema = new Schema<IProject>(
     },
     status: {
       type: String,
-      enum: ['planning', 'active', 'on_hold', 'completed', 'cancelled'],
+      enum: ['planning', 'not_started', 'active', 'on_hold', 'completed', 'cancelled'],
       default: 'planning',
     },
     progress: {
@@ -137,6 +174,7 @@ const projectSchema = new Schema<IProject>(
 );
 
 projectSchema.index({ managerId: 1, status: 1 });
+projectSchema.index({ clientId: 1, status: 1 }, { sparse: true });
 projectSchema.index({ memberIds: 1, status: 1 });
 projectSchema.index({ teamLeaderId: 1 }, { sparse: true });
 projectSchema.index({ status: 1, priority: 1 });

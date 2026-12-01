@@ -36,10 +36,17 @@ export const FilterSelect = ({
     value={value}
     disabled={disabled}
     onChange={(e) => onChange(e.target.value)}
+    InputLabelProps={{ shrink: true }}
+    sx={{ minWidth: 160 }}
     SelectProps={{
-      displayEmpty: false,
+      displayEmpty: true,
+      renderValue: (selected) => {
+        if (!selected) return allLabel;
+        const found = options.find((o) => o.value === selected);
+        return found ? found.label : String(selected);
+      },
       endAdornment: value ? (
-        <InputAdornment position="end" sx={{ mr: 2.5 }}>
+        <InputAdornment position="end" sx={{ mr: 3 }}>
           <Tooltip title={`Clear ${label.toLowerCase()}`}>
             <IconButton
               size="small"

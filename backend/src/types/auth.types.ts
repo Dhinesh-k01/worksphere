@@ -7,6 +7,8 @@ export interface AuthenticatedUser {
   permissions: string[];
   menuKeys: string[];
   employeeId?: string;
+  clientId?: string;
+  profilePhotoUrl?: string;
   mustChangePassword?: boolean;
 }
 

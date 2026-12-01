@@ -184,10 +184,7 @@ export const LoginPage = () => {
           </Box>
 
           <Typography variant="body2" color="text.secondary" textAlign="center">
-            Don&apos;t have an account?{' '}
-            <MuiLink component={Link} to="/register" underline="hover" fontWeight={600}>
-              Create account
-            </MuiLink>
+            Access is by invitation only. Contact your HR or System Administrator.
           </Typography>
         </Stack>
       </Paper>

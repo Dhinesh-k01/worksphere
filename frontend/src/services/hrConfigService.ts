@@ -372,4 +372,93 @@ export const hrConfigService = {
     >(`/hr-config/employees/${employeeId}/profile-summary`);
     return res.data.data;
   },
+
+  async getHolidayCalendar(params?: { year?: number; type?: string }) {
+    const res = await apiClient.get<ApiEnvelope<HolidayItem[]>>('/hr-config/holidays/calendar', {
+      params,
+    });
+    return res.data.data;
+  },
+
+  async getCelebrations(params?: { month?: number; upcomingDays?: number }) {
+    const res = await apiClient.get<
+      ApiEnvelope<{
+        todayKey: string;
+        targetMonth: number;
+        todaysBirthdays: Array<{
+          employeeId: string;
+          employeeCode: string;
+          firstName: string;
+          lastName: string;
+          designation: string;
+          departmentName?: string;
+          month: number;
+          day: number;
+          daysUntil: number;
+        }>;
+        upcomingBirthdays: Array<{
+          employeeId: string;
+          employeeCode: string;
+          firstName: string;
+          lastName: string;
+          designation: string;
+          departmentName?: string;
+          month: number;
+          day: number;
+          daysUntil: number;
+        }>;
+        monthlyBirthdays: Array<{
+          employeeId: string;
+          employeeCode: string;
+          firstName: string;
+          lastName: string;
+          designation: string;
+          departmentName?: string;
+          month: number;
+          day: number;
+          daysUntil: number;
+        }>;
+        todaysAnniversaries: Array<{
+          employeeId: string;
+          employeeCode: string;
+          firstName: string;
+          lastName: string;
+          designation: string;
+          departmentName?: string;
+          month: number;
+          day: number;
+          daysUntil: number;
+          yearsOfService?: number;
+          isMilestone?: boolean;
+        }>;
+        upcomingAnniversaries: Array<{
+          employeeId: string;
+          employeeCode: string;
+          firstName: string;
+          lastName: string;
+          designation: string;
+          departmentName?: string;
+          month: number;
+          day: number;
+          daysUntil: number;
+          yearsOfService?: number;
+          isMilestone?: boolean;
+        }>;
+        monthlyAnniversaries: Array<{
+          employeeId: string;
+          employeeCode: string;
+          firstName: string;
+          lastName: string;
+          designation: string;
+          departmentName?: string;
+          month: number;
+          day: number;
+          daysUntil: number;
+          yearsOfService?: number;
+          isMilestone?: boolean;
+        }>;
+      }>
+    >('/hr-config/celebrations', { params });
+    return res.data.data;
+  },
 };

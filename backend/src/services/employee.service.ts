@@ -1,8 +1,11 @@
 import { Types } from 'mongoose';
-import { Employee } from '../models/index.js';
+import { env } from '../config/env.js';
+import { dispatchEmailJob } from '../jobs/dispatcher.js';
+import { Employee, User } from '../models/index.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { departmentRepository } from '../repositories/department.repository.js';
 import { employeeRepository } from '../repositories/employee.repository.js';
+import { refreshTokenRepository } from '../repositories/refreshToken.repository.js';
 import { PaginationOptions } from '../types/pagination.types.js';
 import { ApiError } from '../utils/ApiError.js';
 import { normalizeAndValidatePhone } from '../utils/phone.js';
@@ -121,7 +124,6 @@ export class EmployeeService {
 
     await this.validateReferences(input.departmentId, input.reportingManagerId);
 
-    const defaultPasswordHash = await accountService.hashDefaultPassword();
     let account: ProvisionResult | undefined;
     const createdId = await withTransaction(async (session) => {
       const created = await employeeRepository.create(
@@ -171,12 +173,24 @@ export class EmployeeService {
           firstName: input.firstName.trim(),
           lastName: (input.lastName ?? '').trim(),
         },
-        session,
-        defaultPasswordHash
+        session
       );
 
       return empId;
     });
+
+    if (account?.created && account.rawInviteToken && account.inviteExpiresAt) {
+      const acceptUrl = `${env.appPublicUrl.replace(/\/$/, '')}/accept-invite?token=${account.rawInviteToken}`;
+      await dispatchEmailJob(
+        {
+          kind: 'employee_invite',
+          to: normalizedEmail,
+          subject: 'You are invited to WorkSphere',
+          text: `Hello ${input.firstName.trim()},\n\nYou have been invited to join WorkSphere. Click the link below to set your password and activate your account (valid until ${account.inviteExpiresAt.toUTCString()}):\n${acceptUrl}`,
+        },
+        `${account.userId}-initial`
+      );
+    }
 
     await auditLogRepository.create({
       actorUserId: actorUserId as unknown as never,
@@ -187,7 +201,7 @@ export class EmployeeService {
         employeeCode: input.employeeCode,
         email: normalizedEmail,
         phoneE164: normPhone.phoneE164,
-        loginAccount: account,
+        loginAccount: account ? { userId: account.userId, created: account.created, linked: account.linked } : undefined,
       },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
@@ -314,7 +328,8 @@ export class EmployeeService {
   async deactivateEmployee(
     id: string,
     actorUserId: string,
-    meta: RequestMeta
+    meta: RequestMeta,
+    reason?: string
   ) {
     const existing = await employeeRepository.findById(id);
     if (!existing) {
@@ -325,12 +340,34 @@ export class EmployeeService {
       $set: { employmentStatus: 'inactive' },
     });
 
+    if (existing.userId) {
+      await User.updateOne(
+        { _id: existing.userId },
+        {
+          $set: {
+            status: 'disabled',
+            isActive: false,
+            inviteTokenHash: null,
+            inviteExpiresAt: null,
+            disabledAt: new Date(),
+            disabledByUserId: new Types.ObjectId(actorUserId),
+            disabledReason: reason?.trim() || 'Employee deactivated',
+          },
+        }
+      );
+      await refreshTokenRepository.revokeAllForUser(String(existing.userId));
+    }
+
     await auditLogRepository.create({
       actorUserId: actorUserId as unknown as never,
       action: 'employee.deactivate',
       entityType: 'Employee',
       entityId: id as unknown as never,
-      metadata: { employeeCode: existing.employeeCode },
+      metadata: {
+        employeeCode: existing.employeeCode,
+        disabledUserId: existing.userId ? String(existing.userId) : undefined,
+        reason: reason?.trim() || 'Employee deactivated',
+      },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });

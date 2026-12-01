@@ -415,7 +415,7 @@ export const HrConfigurationPage = () => {
   }
 
   return (
-    <Box sx={{ maxWidth: 1240 }}>
+    <Box sx={{ width: '100%' }}>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h4" gutterBottom>
           HR &amp; Attendance Configuration

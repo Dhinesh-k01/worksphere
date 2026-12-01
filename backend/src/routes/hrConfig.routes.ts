@@ -8,6 +8,7 @@ import {
   getAttendanceMaster,
   getAttendanceMasterEmployeeDaily,
   getAttendancePolicy,
+  getCelebrations,
   getEmployeeProfileHrSummary,
   getHrOverview,
   getLeaveYearSettings,
@@ -204,6 +205,20 @@ router.get(
   requirePermissions('employee.read'),
   validateRequest({ params: employeeIdParamSchema }),
   getEmployeeProfileHrSummary
+);
+
+// Holiday Calendar (readable by employees with attendance.read or holiday/hr_config permissions)
+router.get(
+  '/holidays/calendar',
+  requireAnyPermission('attendance.read', PERMISSIONS.HOLIDAY_MANAGE, PERMISSIONS.HR_CONFIG_READ),
+  listHolidays
+);
+
+// Work Anniversaries & Birthdays
+router.get(
+  '/celebrations',
+  requirePermissions(PERMISSIONS.HR_CELEBRATIONS_READ),
+  getCelebrations
 );
 
 export default router;

@@ -283,7 +283,7 @@ export const TaskDetailsPage = () => {
   const movable = canMoveTask(task as TaskItem);
 
   return (
-    <Box sx={{ maxWidth: 1100 }}>
+    <Box sx={{ width: '100%' }}>
       <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/tasks')} sx={{ mb: 1.5 }}>
         Tasks
       </Button>

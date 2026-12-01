@@ -15,6 +15,7 @@ export class EmployeeRepository extends BaseRepository<IEmployee> {
       populate: [
         { path: 'departmentId', select: 'name code' },
         { path: 'reportingManagerId', select: 'firstName lastName employeeCode' },
+        { path: 'userId', select: 'status isActive inviteExpiresAt inviteUsedAt' },
       ],
     });
   }
@@ -24,6 +25,7 @@ export class EmployeeRepository extends BaseRepository<IEmployee> {
       populate: [
         { path: 'departmentId', select: 'name code description' },
         { path: 'reportingManagerId', select: 'firstName lastName employeeCode email designation' },
+        { path: 'userId', select: 'status isActive inviteExpiresAt inviteUsedAt' },
       ],
     });
   }

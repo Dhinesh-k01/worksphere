@@ -21,6 +21,9 @@ export const exportReportQuerySchema = reportFilterQuerySchema.and(
       'projects',
       'tasks',
       'departments',
+      'time_entries',
+      'tickets',
+      'reimbursements',
     ]),
   })
 );

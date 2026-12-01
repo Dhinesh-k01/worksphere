@@ -30,6 +30,22 @@ export const createEmployeeSchema = z
     joiningDate: z.coerce
       .date()
       .refine((d) => d <= new Date(), 'Joining date cannot be in the future'),
+    dateOfBirth: z.coerce.date().optional().nullable(),
+    hideBirthday: z.boolean().optional().default(false),
+    gender: z.enum(['male', 'female', 'non_binary', 'prefer_not_to_say']).optional(),
+    personalEmail: z.union([z.string().trim().email().toLowerCase(), z.literal('')]).optional(),
+    workLocation: z.string().trim().max(100).optional(),
+    employeeType: z.enum(['full_time', 'part_time', 'contract', 'intern']).optional().default('full_time'),
+    emergencyContact: z
+      .object({
+        name: z.string().trim().max(100).optional(),
+        relationship: z.string().trim().max(50).optional(),
+        phone: z.string().trim().max(25).optional(),
+      })
+      .optional(),
+    skills: z.array(z.string().trim().min(1).max(60)).optional(),
+    certifications: z.array(z.string().trim().min(1).max(120)).optional(),
+    qualifications: z.array(z.string().trim().min(1).max(120)).optional(),
     employmentStatus: z
       .enum(['active', 'inactive', 'on_leave', 'terminated'])
       .optional()
@@ -61,6 +77,22 @@ export const updateEmployeeSchema = z.object({
     .date()
     .refine((d) => d <= new Date(), 'Joining date cannot be in the future')
     .optional(),
+  dateOfBirth: z.coerce.date().optional().nullable(),
+  hideBirthday: z.boolean().optional(),
+  gender: z.enum(['male', 'female', 'non_binary', 'prefer_not_to_say']).optional(),
+  personalEmail: z.union([z.string().trim().email().toLowerCase(), z.literal('')]).optional(),
+  workLocation: z.string().trim().max(100).optional(),
+  employeeType: z.enum(['full_time', 'part_time', 'contract', 'intern']).optional(),
+  emergencyContact: z
+    .object({
+      name: z.string().trim().max(100).optional(),
+      relationship: z.string().trim().max(50).optional(),
+      phone: z.string().trim().max(25).optional(),
+    })
+    .optional(),
+  skills: z.array(z.string().trim().min(1).max(60)).optional(),
+  certifications: z.array(z.string().trim().min(1).max(120)).optional(),
+  qualifications: z.array(z.string().trim().min(1).max(120)).optional(),
   employmentStatus: z.enum(['active', 'inactive', 'on_leave', 'terminated']).optional(),
   reportingManagerId: objectIdSchema.optional().nullable(),
   profilePhotoUrl: z.string().trim().url().optional().or(z.literal('')),

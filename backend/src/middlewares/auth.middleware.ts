@@ -16,6 +16,9 @@ export const extractUserContext = (userDoc: {
   firstName: string;
   lastName: string;
   employeeId?: unknown;
+  clientId?: unknown;
+  profilePhotoUrl?: string;
+  status?: string;
   roles?: unknown[];
   mustChangePassword?: boolean;
 }): AuthenticatedUser => {
@@ -42,6 +45,8 @@ export const extractUserContext = (userDoc: {
     permissions: Array.from(permissionSet),
     menuKeys: Array.from(menuKeySet),
     employeeId: userDoc.employeeId ? String(userDoc.employeeId) : undefined,
+    clientId: userDoc.clientId ? String(userDoc.clientId) : undefined,
+    profilePhotoUrl: userDoc.profilePhotoUrl || undefined,
     mustChangePassword: Boolean(userDoc.mustChangePassword),
   };
 };
@@ -67,7 +72,8 @@ export const authenticate = async (
     const payload = verifyAccessToken(token);
     const userDoc = await userRepository.findByIdWithRoles(payload.sub);
 
-    if (!userDoc || !userDoc.isActive) {
+    const effectiveStatus = userDoc?.status ?? (userDoc?.isActive ? 'active' : 'disabled');
+    if (!userDoc || !userDoc.isActive || effectiveStatus !== 'active') {
       next(new ApiError(401, 'User account is inactive or no longer exists'));
       return;
     }

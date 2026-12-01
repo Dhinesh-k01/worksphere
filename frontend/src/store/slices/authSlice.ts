@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { authService } from '../../services/authService';
-import { AuthUser, LoginInput, RegisterInput } from '../../types/auth.types';
+import { AuthUser, LoginInput } from '../../types/auth.types';
 
 interface AuthState {
   user: AuthUser | null;
@@ -25,21 +25,13 @@ export const loginUser = createAsyncThunk(
   }
 );
 
-export const registerUser = createAsyncThunk(
-  'auth/register',
-  async (input: RegisterInput) => {
-    const session = await authService.register(input);
-    return session.user;
-  }
-);
-
 export const logoutUser = createAsyncThunk('auth/logout', async () => {
   await authService.logout();
 });
 
 export const updateProfileUser = createAsyncThunk(
   'auth/updateProfile',
-  async (input: { firstName: string; lastName: string }) => {
+  async (input: { firstName: string; lastName: string; profilePhotoUrl?: string }) => {
     return authService.updateProfile(input);
   }
 );
@@ -67,10 +59,6 @@ const authSlice = createSlice({
         state.isLoading = false;
       })
       .addCase(loginUser.fulfilled, (state, action) => {
-        state.user = action.payload;
-        state.isLoading = false;
-      })
-      .addCase(registerUser.fulfilled, (state, action) => {
         state.user = action.payload;
         state.isLoading = false;
       })

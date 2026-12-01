@@ -13,6 +13,7 @@ export class ProjectRepository extends BaseRepository<IProject> {
   ): Promise<PaginatedResult<Record<string, unknown>>> {
     return this.findPaginated(filter, pagination, {
       populate: [
+        { path: 'clientId', select: 'clientId companyName status' },
         { path: 'managerId', select: 'firstName lastName employeeCode email' },
         { path: 'teamLeaderId', select: 'firstName lastName employeeCode email' },
         { path: 'departmentId', select: 'name code' },
@@ -24,6 +25,7 @@ export class ProjectRepository extends BaseRepository<IProject> {
   async findByIdWithRelations(id: string) {
     return this.findById(id, {
       populate: [
+        { path: 'clientId', select: 'clientId companyName status primaryContactPerson contactEmail' },
         { path: 'managerId', select: 'firstName lastName employeeCode email designation' },
         { path: 'teamLeaderId', select: 'firstName lastName employeeCode email designation' },
         { path: 'departmentId', select: 'name code' },

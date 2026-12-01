@@ -1,3 +1,4 @@
+import { isKnownMenuKey } from '../config/menuRegistry.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { permissionRepository } from '../repositories/permission.repository.js';
 import { roleRepository } from '../repositories/role.repository.js';
@@ -17,6 +18,13 @@ export class RoleService {
     });
     if (count !== uniqueIds.length) {
       throw new ApiError(400, 'One or more permission IDs are invalid or inactive');
+    }
+  }
+
+  private validateMenuKeys(menuKeys: string[]) {
+    const unknown = menuKeys.filter((key) => !isKnownMenuKey(key));
+    if (unknown.length > 0) {
+      throw new ApiError(400, `Unknown menu key(s): ${unknown.join(', ')}`);
     }
   }
 
@@ -65,6 +73,7 @@ export class RoleService {
     }
 
     await this.validatePermissionIds(input.permissionIds);
+    this.validateMenuKeys(input.menuKeys);
 
     const created = await roleRepository.create({
       name: input.name,
@@ -122,6 +131,7 @@ export class RoleService {
       updatePayload.permissions = Array.from(new Set(input.permissionIds));
     }
     if (input.menuKeys !== undefined) {
+      this.validateMenuKeys(input.menuKeys);
       updatePayload.menuKeys = Array.from(new Set(input.menuKeys));
     }
     if (input.isActive !== undefined) updatePayload.isActive = input.isActive;
@@ -160,6 +170,7 @@ export class RoleService {
       permissions: Array.from(new Set(permissionIds)),
     };
     if (menuKeys !== undefined) {
+      this.validateMenuKeys(menuKeys);
       updateFields.menuKeys = Array.from(new Set(menuKeys));
     }
 

@@ -20,6 +20,7 @@ export const listProjects = asyncHandler(async (req: Request, res: Response) => 
     status: query.status,
     priority: query.priority,
     managerId: query.managerId,
+    clientId: query.clientId,
     startDateFrom: query.startDateFrom,
     startDateTo: query.startDateTo,
     endDateFrom: query.endDateFrom,
@@ -92,4 +93,45 @@ export const removeProjectMember = asyncHandler(async (req: Request, res: Respon
     getMeta(req)
   );
   res.status(200).json(ApiResponse.success(project, 'Project member removed'));
+});
+
+export const listProjectMilestones = asyncHandler(async (req: Request, res: Response) => {
+  const milestones = await projectService.listMilestones(req.params.id as string, req.user!);
+  res.status(200).json(ApiResponse.success(milestones, 'Project milestones fetched'));
+});
+
+export const createProjectMilestone = asyncHandler(async (req: Request, res: Response) => {
+  const milestone = await projectService.createMilestone(
+    req.params.id as string,
+    req.body,
+    req.user!,
+    getMeta(req)
+  );
+  res.status(201).json(ApiResponse.success(milestone, 'Project milestone created'));
+});
+
+export const updateProjectMilestone = asyncHandler(async (req: Request, res: Response) => {
+  const milestone = await projectService.updateMilestone(
+    req.params.id as string,
+    req.params.milestoneId as string,
+    req.body,
+    req.user!,
+    getMeta(req)
+  );
+  res.status(200).json(ApiResponse.success(milestone, 'Project milestone updated'));
+});
+
+export const deleteProjectMilestone = asyncHandler(async (req: Request, res: Response) => {
+  const result = await projectService.deleteMilestone(
+    req.params.id as string,
+    req.params.milestoneId as string,
+    req.user!,
+    getMeta(req)
+  );
+  res.status(200).json(ApiResponse.success(result, 'Project milestone deleted'));
+});
+
+export const getProjectAnalytics = asyncHandler(async (req: Request, res: Response) => {
+  const analytics = await projectService.getProjectAnalytics(req.params.id as string, req.user!);
+  res.status(200).json(ApiResponse.success(analytics, 'Project analytics fetched'));
 });

@@ -50,6 +50,7 @@ interface AccessResult {
 export interface SendMessageInput {
   messageType: MessageType;
   content?: string;
+  replyToMessageId?: string;
   attachment?: {
     fileName: string;
     fileUrl: string;
@@ -62,11 +63,18 @@ export interface SendMessageInput {
 const isDuplicateKeyError = (err: unknown) =>
   typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000;
 
-const messagePopulate = {
-  path: 'senderId',
-  select: 'firstName lastName email employeeId',
-  populate: { path: 'employeeId', select: 'profilePhotoUrl designation' },
-};
+const messagePopulate = [
+  {
+    path: 'senderId',
+    select: 'firstName lastName email employeeId',
+    populate: { path: 'employeeId', select: 'profilePhotoUrl designation' },
+  },
+  {
+    path: 'replyToMessageId',
+    select: 'content messageType isDeleted senderId',
+    populate: { path: 'senderId', select: 'firstName lastName' },
+  },
+];
 
 export interface ReactionUserSummary {
   userId: string;
@@ -504,12 +512,25 @@ export class ChatService {
     const { conversation, participantUserIds } = await this.authorize(user, conversationId);
     const { content, attachment } = this.validateMessage(input);
 
+    let replyToId: Types.ObjectId | undefined;
+    if (input.replyToMessageId) {
+      const target = await Message.findOne({
+        _id: input.replyToMessageId,
+        conversationId: conversation._id,
+      }).select('_id');
+      if (!target) {
+        throw new ApiError(404, 'Replied message not found in this conversation');
+      }
+      replyToId = target._id as Types.ObjectId;
+    }
+
     // Sender identity always comes from the authenticated user, never the client.
     const created = await Message.create({
       conversationId: conversation._id,
       senderId: user.userId,
       messageType: input.messageType,
       content,
+      replyToMessageId: replyToId,
       attachmentMetadata: attachment,
     });
 
@@ -663,6 +684,83 @@ export class ChatService {
       reactions,
       action: 'removed' as const,
     };
+  }
+
+  async editMessage(
+    user: AuthenticatedUser,
+    conversationId: string,
+    messageId: string,
+    content: string
+  ) {
+    const { conversation } = await this.authorize(user, conversationId);
+    const msg = await Message.findOne({
+      _id: messageId,
+      conversationId: conversation._id,
+    });
+    if (!msg) throw new ApiError(404, 'Message not found');
+    if (msg.messageType === 'system') {
+      throw new ApiError(400, 'System messages cannot be edited');
+    }
+    if (msg.isDeleted) {
+      throw new ApiError(400, 'Deleted messages cannot be edited');
+    }
+    if (String(msg.senderId) !== user.userId) {
+      throw new ApiError(403, 'You can only edit your own messages');
+    }
+
+    msg.content = content.trim();
+    msg.editedAt = new Date();
+    await msg.save();
+
+    const populated = await Message.findById(msg._id).populate(messagePopulate).lean();
+    const reactionsMap = await this.buildReactionsMap([msg._id as Types.ObjectId]);
+    const updated = populated
+      ? { ...populated, reactions: reactionsMap.get(String(msg._id)) ?? [] }
+      : populated;
+
+    emitToConversation(String(conversation._id), 'chat:message:updated', {
+      conversationId: String(conversation._id),
+      message: updated,
+    });
+
+    return updated;
+  }
+
+  async deleteMessage(
+    user: AuthenticatedUser,
+    conversationId: string,
+    messageId: string
+  ) {
+    const { conversation } = await this.authorize(user, conversationId);
+    const msg = await Message.findOne({
+      _id: messageId,
+      conversationId: conversation._id,
+    });
+    if (!msg) throw new ApiError(404, 'Message not found');
+    if (msg.messageType === 'system') {
+      throw new ApiError(400, 'System messages cannot be deleted');
+    }
+    const isAdmin = user.roles.some((r) => r === 'super_admin' || r === 'admin');
+    if (String(msg.senderId) !== user.userId && !isAdmin) {
+      throw new ApiError(403, 'You can only delete your own messages');
+    }
+
+    msg.isDeleted = true;
+    msg.deletedAt = new Date();
+    msg.content = '';
+    msg.attachmentMetadata = undefined;
+    await msg.save();
+
+    const populated = await Message.findById(msg._id).populate(messagePopulate).lean();
+    const updated = populated ? { ...populated, reactions: [] as ReactionSummary[] } : populated;
+
+    emitToConversation(String(conversation._id), 'chat:message:deleted', {
+      conversationId: String(conversation._id),
+      messageId: String(msg._id),
+      message: updated,
+    });
+
+    return updated;
   }
 
   async markRead(user: AuthenticatedUser, conversationId: string) {

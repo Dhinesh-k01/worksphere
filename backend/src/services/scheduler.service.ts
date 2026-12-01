@@ -6,6 +6,7 @@ import { getOrgTimeParts, parseHHmm, shiftDateKey } from '../utils/orgTime.js';
 import { attendanceReminderService } from './attendanceReminder.service.js';
 import { eodService, MAX_EOD_ATTEMPTS } from './eod.service.js';
 import { leaveAccrualService } from './leaveAccrual.service.js';
+import { reminderService } from './reminder.service.js';
 import { AttendanceSettings, settingsService } from './settings.service.js';
 
 /**
@@ -28,7 +29,8 @@ export class SchedulerService {
       const autoEod = await this.runEodAutoGeneration(now, settings);
       const recovered = await this.recoverEodReports(now);
       const accrual = await this.runMonthlyAccrualIfDue(now);
-      return { reminders, autoEod, recovered, accrual };
+      const dueReminders = await reminderService.processDueReminders(now);
+      return { reminders, autoEod, recovered, accrual, dueReminders };
     } finally {
       this.running = false;
     }

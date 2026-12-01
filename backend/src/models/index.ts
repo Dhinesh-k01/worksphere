@@ -1,6 +1,6 @@
 export { Permission, type IPermission } from './Permission.model.js';
 export { Role, type IRole } from './Role.model.js';
-export { User, type IUser } from './User.model.js';
+export { User, type IUser, type UserStatus } from './User.model.js';
 export {
   IdentityRegistry,
   type IIdentityRegistry,
@@ -8,6 +8,18 @@ export {
 } from './IdentityRegistry.model.js';
 export { RefreshToken, type IRefreshToken } from './RefreshToken.model.js';
 export { Department, type IDepartment } from './Department.model.js';
+export {
+  Client,
+  type IClient,
+  type IClientAddress,
+  type IClientAlternateContact,
+  type IClientCommunicationEntry,
+  type IClientDocument,
+  type IClientTaxInfo,
+  type ClientCommunicationType,
+  type ClientStatus,
+  type ClientType,
+} from './Client.model.js';
 export {
   Employee,
   type IEmployee,
@@ -22,6 +34,79 @@ export {
   type ProjectPriority,
   type ProjectStatus,
 } from './Project.model.js';
+export {
+  ProjectMilestone,
+  type IProjectMilestone,
+  type MilestoneStatus,
+} from './ProjectMilestone.model.js';
+export {
+  ProjectAssignment,
+  type IProjectAssignment,
+  type IProjectAssignmentHistoryEntry,
+  type ProjectAssignmentStatus,
+} from './ProjectAssignment.model.js';
+export {
+  ActiveTimer,
+  type IActiveTimer,
+  type ActiveTimerStatus,
+} from './ActiveTimer.model.js';
+export {
+  TimeEntry,
+  type ITimeEntry,
+  type ITimeEntryEditHistory,
+  type TimeEntryApprovalStatus,
+  type TimeEntrySource,
+} from './TimeEntry.model.js';
+export {
+  Timesheet,
+  type ITimesheet,
+  type ITimesheetApprovalHistoryEntry,
+  type ITimesheetProjectBreakdown,
+  type TimesheetPeriodType,
+  type TimesheetStatus,
+} from './Timesheet.model.js';
+export {
+  Ticket,
+  type ITicket,
+  type ITicketAttachment,
+  type ITicketComment,
+  type ITicketHistoryEntry,
+  type TicketCategory,
+  type TicketPriority,
+  type TicketStatus,
+} from './Ticket.model.js';
+export {
+  Meeting,
+  type IMeeting,
+  type IMeetingActionItem,
+  type IMeetingParticipant,
+  type MeetingStatus,
+  type MeetingType,
+  type ParticipantAttendanceStatus,
+} from './Meeting.model.js';
+export {
+  OrganizationalEvent,
+  type IOrganizationalEvent,
+  type EventVisibility,
+  type OrganizationalEventType,
+} from './OrganizationalEvent.model.js';
+export {
+  ProjectFolder,
+  type IProjectFolder,
+} from './ProjectFolder.model.js';
+export {
+  ProjectDocument,
+  type IDocumentVersion,
+  type IProjectDocument,
+} from './ProjectDocument.model.js';
+export {
+  Reimbursement,
+  type IReimbursement,
+  type IReimbursementHistoryEntry,
+  type ReimbursementCategory,
+  type ReimbursementPaymentStatus,
+  type ReimbursementStatus,
+} from './Reimbursement.model.js';
 export {
   Task,
   type ITask,
@@ -106,3 +191,14 @@ export {
   type DeliveryStatus,
   type CheckoutReminderType,
 } from './Eod.model.js';
+export {
+  Reminder,
+  type IReminder,
+  type ReminderEntityType,
+  type ReminderRecurrence,
+  type ReminderStatus,
+} from './Reminder.model.js';
+export {
+  NotificationPreference,
+  type INotificationPreference,
+} from './NotificationPreference.model.js';

@@ -3,16 +3,10 @@ import {
   AuthSessionData,
   AuthUser,
   LoginInput,
-  RegisterInput,
 } from '../types/auth.types';
 import { ApiEnvelope } from './healthService';
 
 export const authService = {
-  async register(input: RegisterInput): Promise<AuthSessionData> {
-    const res = await apiClient.post<ApiEnvelope<AuthSessionData>>('/auth/register', input);
-    setAccessToken(res.data.data.accessToken);
-    return res.data.data;
-  },
 
   async login(input: LoginInput): Promise<AuthSessionData> {
     const res = await apiClient.post<ApiEnvelope<AuthSessionData>>('/auth/login', input);
@@ -55,7 +49,11 @@ export const authService = {
     await apiClient.post('/auth/reset-password', { token, password });
   },
 
-  async updateProfile(input: { firstName: string; lastName: string }): Promise<AuthUser> {
+  async updateProfile(input: {
+    firstName: string;
+    lastName: string;
+    profilePhotoUrl?: string;
+  }): Promise<AuthUser> {
     const res = await apiClient.patch<ApiEnvelope<AuthUser>>('/auth/profile', input);
     return res.data.data;
   },

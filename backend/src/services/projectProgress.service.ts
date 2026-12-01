@@ -13,9 +13,28 @@ export interface ProjectProgressSnapshot {
   remainingTaskCount: number;
 }
 
+export const computeProjectProgress = (
+  counts: Array<{ _id: string; count: number }>,
+  excludeCancelled = true
+): { progress: number; completedTaskCount: number; totalTaskCount: number; remainingTaskCount: number } => {
+  let completedTaskCount = 0;
+  let totalTaskCount = 0;
+  for (const row of counts) {
+    if (excludeCancelled && row._id === 'cancelled') continue;
+    totalTaskCount += row.count;
+    // Only explicitly completed tasks count toward progress (in_review / overdue non-completed do not).
+    if (row._id === 'completed') {
+      completedTaskCount += row.count;
+    }
+  }
+  const progress = totalTaskCount > 0 ? Math.round((completedTaskCount / totalTaskCount) * 100) : 0;
+  const remainingTaskCount = Math.max(0, totalTaskCount - completedTaskCount);
+  return { progress, completedTaskCount, totalTaskCount, remainingTaskCount };
+};
+
 /**
  * Centralized project progress calculation from task completion.
- * Formula: (Completed Tasks / Total Eligible Tasks) * 100.
+ * Formula: (Completed Eligible Tasks / Total Eligible Tasks) * 100.
  */
 export class ProjectProgressService {
   async recalculate(
@@ -28,10 +47,13 @@ export class ProjectProgressService {
     const existing = await Project.findById(pid, {
       name: 1,
       code: 1,
+      status: 1,
       progress: 1,
       managerId: 1,
       teamLeaderId: 1,
       memberIds: 1,
+      excludeCancelledInProgress: 1,
+      autoCompleteOn100: 1,
     }).lean();
     if (!existing) return null;
 
@@ -40,24 +62,29 @@ export class ProjectProgressService {
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]);
 
-    let completedTaskCount = 0;
-    let totalTaskCount = 0;
-    for (const row of counts) {
-      if (row._id === 'cancelled') continue;
-      totalTaskCount += row.count;
-      if (row._id === 'completed') {
-        completedTaskCount += row.count;
-      }
+    const excludeCancelled = existing.excludeCancelledInProgress !== false;
+    const { progress, completedTaskCount, totalTaskCount, remainingTaskCount } =
+      computeProjectProgress(counts, excludeCancelled);
+
+    const updateFields: Record<string, unknown> = {
+      progress,
+      completedTaskCount,
+      totalTaskCount,
+    };
+
+    // Only auto-close if the project policy explicitly enables autoCompleteOn100.
+    if (
+      progress === 100 &&
+      totalTaskCount > 0 &&
+      existing.autoCompleteOn100 &&
+      existing.status !== 'completed' &&
+      existing.status !== 'cancelled'
+    ) {
+      updateFields.status = 'completed';
+      updateFields.actualCompletionDate = new Date();
     }
 
-    const progress =
-      totalTaskCount > 0 ? Math.round((completedTaskCount / totalTaskCount) * 100) : 0;
-    const remainingTaskCount = Math.max(0, totalTaskCount - completedTaskCount);
-
-    await Project.updateOne(
-      { _id: pid },
-      { $set: { progress, completedTaskCount, totalTaskCount } }
-    );
+    await Project.updateOne({ _id: pid }, { $set: updateFields });
 
     const previousProgress = existing.progress ?? 0;
     if (previousProgress !== progress && options.actorUserId) {

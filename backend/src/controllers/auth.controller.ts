@@ -49,19 +49,11 @@ export const getCsrfToken = asyncHandler(async (_req: Request, res: Response) =>
   res.status(200).json(ApiResponse.success({ csrfToken }, 'CSRF token issued'));
 });
 
-export const register = asyncHandler(async (req: Request, res: Response) => {
-  const session = await authService.register(req.body, getRequestMeta(req));
-  setAuthCookies(res, session.refreshToken, session.csrfToken);
-
-  res.status(201).json(
-    ApiResponse.success(
-      {
-        accessToken: session.accessToken,
-        user: session.user,
-      },
-      'Registration successful'
-    )
-  );
+export const register = asyncHandler(async (_req: Request, res: Response) => {
+  res.status(403).json({
+    success: false,
+    message: 'Public registration is disabled. WorkSphere is invitation-only.',
+  });
 });
 
 export const login = asyncHandler(async (req: Request, res: Response) => {

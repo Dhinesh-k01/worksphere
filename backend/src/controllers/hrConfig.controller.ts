@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { EmployeeLeaveBalance, HolidayType } from '../models/index.js';
 import { attendanceMasterService } from '../services/attendanceMaster.service.js';
+import { celebrationsService } from '../services/celebrations.service.js';
 import { hrConfigService } from '../services/hrConfig.service.js';
 import { leaveAccrualService } from '../services/leaveAccrual.service.js';
 import { serializeBalance } from '../services/leave.service.js';
@@ -237,4 +238,11 @@ export const getEmployeeProfileHrSummary = asyncHandler(async (req: Request, res
       'Employee HR summary fetched'
     )
   );
+});
+
+export const getCelebrations = asyncHandler(async (req: Request, res: Response) => {
+  const month = req.query.month ? Number(req.query.month) : undefined;
+  const upcomingDays = req.query.upcomingDays ? Number(req.query.upcomingDays) : undefined;
+  const data = await celebrationsService.getCelebrations({ month, upcomingDays });
+  res.status(200).json(ApiResponse.success(data, 'Celebrations fetched'));
 });

@@ -98,6 +98,7 @@ export const projectFormSchema = z
       .min(2, 'Project code must be at least 2 characters')
       .max(30),
     description: z.string().trim().max(2000).optional(),
+    clientId: z.string().optional(),
     managerId: z.string().min(1, 'Please select a project manager'),
     teamLeaderId: z.string().optional(),
     memberIds: z.array(z.string()).default([]),
@@ -106,8 +107,17 @@ export const projectFormSchema = z
     budget: z
       .union([z.coerce.number().min(0, 'Budget must be 0 or greater'), z.nan()])
       .optional(),
+    estimatedHours: z
+      .union([z.coerce.number().min(0, 'Estimated hours must be 0 or greater'), z.nan()])
+      .optional(),
+    technologyCategory: z.string().trim().max(100).optional(),
+    repositoryUrl: z
+      .union([z.string().trim().url('Include https:// in repository URL'), z.literal('')])
+      .optional(),
+    excludeCancelledInProgress: z.boolean().default(true),
+    autoCompleteOn100: z.boolean().default(false),
     priority: z.enum(['low', 'medium', 'high', 'critical']),
-    status: z.enum(['planning', 'active', 'on_hold', 'completed', 'cancelled']),
+    status: z.enum(['planning', 'not_started', 'active', 'on_hold', 'completed', 'cancelled']),
     progress: z.number().min(0).max(100),
   })
   .refine((data) => !data.endDate || data.endDate >= data.startDate, {

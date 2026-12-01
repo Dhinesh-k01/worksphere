@@ -7,6 +7,8 @@ export interface AuthUser {
   permissions: string[];
   menuKeys: string[];
   employeeId?: string;
+  clientId?: string;
+  profilePhotoUrl?: string;
 }
 
 export interface AuthSessionData {
@@ -15,13 +17,6 @@ export interface AuthSessionData {
 }
 
 export interface LoginInput {
-  email: string;
-  password: string;
-}
-
-export interface RegisterInput {
-  firstName: string;
-  lastName: string;
   email: string;
   password: string;
 }

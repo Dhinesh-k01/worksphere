@@ -33,6 +33,55 @@ export const PERMISSIONS = {
   ATTENDANCE_POLICY_MANAGE: 'attendance.policy.manage',
   ATTENDANCE_MASTER_READ: 'attendance.master.read',
   ATTENDANCE_MASTER_EXPORT: 'attendance.master.export',
+  // Client Master
+  CLIENT_READ: 'client.read',
+  CLIENT_CREATE: 'client.create',
+  CLIENT_UPDATE: 'client.update',
+  CLIENT_DELETE: 'client.delete',
+  CLIENT_EXPORT: 'client.export',
+  // Project Assignments & Resource Allocation
+  PROJECT_ASSIGNMENT_READ: 'project.assignment.read',
+  PROJECT_ASSIGNMENT_MANAGE: 'project.assignment.manage',
+  // Time Tracking
+  TIME_ENTRY_READ: 'time_entry.read',
+  TIME_ENTRY_CREATE: 'time_entry.create',
+  TIME_ENTRY_UPDATE: 'time_entry.update',
+  TIME_ENTRY_READ_TEAM: 'time_entry.read.team',
+  TIME_ENTRY_APPROVE: 'time_entry.approve',
+  // Timesheets
+  TIMESHEET_READ: 'timesheet.read',
+  TIMESHEET_SUBMIT: 'timesheet.submit',
+  TIMESHEET_READ_TEAM: 'timesheet.read.team',
+  TIMESHEET_APPROVE: 'timesheet.approve',
+  // Ticketing System
+  TICKET_READ: 'ticket.read',
+  TICKET_CREATE: 'ticket.create',
+  TICKET_UPDATE: 'ticket.update',
+  TICKET_ASSIGN: 'ticket.assign',
+  TICKET_INTERNAL_NOTES: 'ticket.internal_notes',
+  // HR Celebrations
+  HR_CELEBRATIONS_READ: 'hr.celebrations.read',
+  // Meetings & Events Recorder
+  MEETING_READ: 'meeting.read',
+  MEETING_MANAGE: 'meeting.manage',
+  EVENTS_READ: 'events.read',
+  // Project Repository
+  DOCUMENT_READ: 'document.read',
+  DOCUMENT_UPLOAD: 'document.upload',
+  DOCUMENT_MANAGE: 'document.manage',
+  // Reimbursements
+  REIMBURSEMENT_READ: 'reimbursement.read',
+  REIMBURSEMENT_CREATE: 'reimbursement.create',
+  REIMBURSEMENT_READ_TEAM: 'reimbursement.read.team',
+  REIMBURSEMENT_APPROVE: 'reimbursement.approve',
+  REIMBURSEMENT_PAY: 'reimbursement.pay',
+  REMINDER_READ: 'reminder.read',
+  REMINDER_CREATE: 'reminder.create',
+  REMINDER_MANAGE: 'reminder.manage',
+  CLIENT_PORTAL_VIEW: 'client_portal.view',
+  CLIENT_PORTAL_TICKETS: 'client_portal.tickets',
+  CLIENT_PORTAL_DOCUMENTS: 'client_portal.documents',
+  CLIENT_PORTAL_MANAGE: 'client_portal.manage',
 } as const;
 
 export const ADVANCED_PERMISSION_DEFINITIONS = [
@@ -59,6 +108,46 @@ export const ADVANCED_PERMISSION_DEFINITIONS = [
   { key: PERMISSIONS.ATTENDANCE_POLICY_MANAGE, module: 'attendance', description: 'Configure attendance rules, working days and weekly offs' },
   { key: PERMISSIONS.ATTENDANCE_MASTER_READ, module: 'attendance', description: 'View monthly Attendance Master and daily summaries' },
   { key: PERMISSIONS.ATTENDANCE_MASTER_EXPORT, module: 'attendance', description: 'Export monthly Attendance Master reports' },
+  { key: PERMISSIONS.CLIENT_READ, module: 'client', description: 'View clients and client details' },
+  { key: PERMISSIONS.CLIENT_CREATE, module: 'client', description: 'Create new clients' },
+  { key: PERMISSIONS.CLIENT_UPDATE, module: 'client', description: 'Update client records, status and notes' },
+  { key: PERMISSIONS.CLIENT_DELETE, module: 'client', description: 'Deactivate or archive clients' },
+  { key: PERMISSIONS.CLIENT_EXPORT, module: 'client', description: 'Export client records' },
+  { key: PERMISSIONS.PROJECT_ASSIGNMENT_READ, module: 'project', description: 'View project assignments and resource capacity' },
+  { key: PERMISSIONS.PROJECT_ASSIGNMENT_MANAGE, module: 'project', description: 'Create, update, and manage project resource assignments' },
+  { key: PERMISSIONS.TIME_ENTRY_READ, module: 'time_entry', description: 'View own time entries and active timer' },
+  { key: PERMISSIONS.TIME_ENTRY_CREATE, module: 'time_entry', description: 'Use time tracker and create manual time entries' },
+  { key: PERMISSIONS.TIME_ENTRY_UPDATE, module: 'time_entry', description: 'Edit own pending or rejected time entries' },
+  { key: PERMISSIONS.TIME_ENTRY_READ_TEAM, module: 'time_entry', description: 'View team and project time tracking reports' },
+  { key: PERMISSIONS.TIME_ENTRY_APPROVE, module: 'time_entry', description: 'Approve or reject time entries and corrections' },
+  { key: PERMISSIONS.TIMESHEET_READ, module: 'timesheet', description: 'View own timesheets' },
+  { key: PERMISSIONS.TIMESHEET_SUBMIT, module: 'timesheet', description: 'Generate and submit timesheets for approval' },
+  { key: PERMISSIONS.TIMESHEET_READ_TEAM, module: 'timesheet', description: 'View team and organization timesheets' },
+  { key: PERMISSIONS.TIMESHEET_APPROVE, module: 'timesheet', description: 'Approve, reject, or reopen timesheets' },
+  { key: PERMISSIONS.TICKET_READ, module: 'ticket', description: 'View tickets and ticket details' },
+  { key: PERMISSIONS.TICKET_CREATE, module: 'ticket', description: 'Create support and project tickets' },
+  { key: PERMISSIONS.TICKET_UPDATE, module: 'ticket', description: 'Update ticket status, priority, and resolution' },
+  { key: PERMISSIONS.TICKET_ASSIGN, module: 'ticket', description: 'Assign, reassign, and escalate tickets' },
+  { key: PERMISSIONS.TICKET_INTERNAL_NOTES, module: 'ticket', description: 'View and post internal staff-only ticket notes' },
+  { key: PERMISSIONS.HR_CELEBRATIONS_READ, module: 'hr_config', description: 'View employee birthdays and work anniversaries' },
+  { key: PERMISSIONS.MEETING_READ, module: 'meeting', description: 'View meetings, agendas, notes, and action items' },
+  { key: PERMISSIONS.MEETING_MANAGE, module: 'meeting', description: 'Schedule, update, complete, and cancel meetings' },
+  { key: PERMISSIONS.EVENTS_READ, module: 'events', description: 'View operational activity in Events Recorder' },
+  { key: PERMISSIONS.DOCUMENT_READ, module: 'document', description: 'View and download project repository documents' },
+  { key: PERMISSIONS.DOCUMENT_UPLOAD, module: 'document', description: 'Create folders and upload project documents' },
+  { key: PERMISSIONS.DOCUMENT_MANAGE, module: 'document', description: 'Rename, archive, and manage client document sharing' },
+  { key: PERMISSIONS.REIMBURSEMENT_READ, module: 'reimbursement', description: 'View own expense reimbursements' },
+  { key: PERMISSIONS.REIMBURSEMENT_CREATE, module: 'reimbursement', description: 'Create and submit expense reimbursement claims' },
+  { key: PERMISSIONS.REIMBURSEMENT_READ_TEAM, module: 'reimbursement', description: 'View team and organization reimbursement reports' },
+  { key: PERMISSIONS.REIMBURSEMENT_APPROVE, module: 'reimbursement', description: 'Approve or reject expense reimbursements' },
+  { key: PERMISSIONS.REIMBURSEMENT_PAY, module: 'reimbursement', description: 'Mark approved reimbursements as paid' },
+  { key: PERMISSIONS.REMINDER_READ, module: 'reminder', description: 'View own reminders and notification preferences' },
+  { key: PERMISSIONS.REMINDER_CREATE, module: 'reminder', description: 'Create, snooze, and cancel personal reminders' },
+  { key: PERMISSIONS.REMINDER_MANAGE, module: 'reminder', description: 'Create reminders for team members and manage notification rules' },
+  { key: PERMISSIONS.CLIENT_PORTAL_VIEW, module: 'client_portal', description: 'Access the Client Portal overview, projects, and milestones' },
+  { key: PERMISSIONS.CLIENT_PORTAL_TICKETS, module: 'client_portal', description: 'View and create client support tickets in the Client Portal' },
+  { key: PERMISSIONS.CLIENT_PORTAL_DOCUMENTS, module: 'client_portal', description: 'View and download client-shared documents in the Client Portal' },
+  { key: PERMISSIONS.CLIENT_PORTAL_MANAGE, module: 'client_portal', description: 'Provision client portal users and preview client portals' },
 ];
 
 const P = PERMISSIONS;
@@ -72,7 +161,7 @@ const P = PERMISSIONS;
 export const ADVANCED_ROLE_GRANTS: Record<string, { permissions: string[]; menuKeys: string[] }> = {
   super_admin: {
     permissions: Object.values(P).filter((k) => k !== P.EOD_RECEIVE_ALL),
-    menuKeys: ['chat', 'eod', 'hr_config', 'attendance_master'],
+    menuKeys: ['chat', 'eod', 'hr_config', 'attendance_master', 'clients', 'client_portal', 'project_assignments', 'time_tracking', 'timesheets', 'tickets', 'holidays', 'celebrations', 'meetings', 'events_recorder', 'notifications', 'project_repository', 'reimbursements'],
   },
   hr_manager: {
     permissions: [
@@ -202,6 +291,18 @@ export const ADVANCED_ROLE_DEFINITIONS = [
       P.EOD_READ,
     ],
     menuKeys: ['dashboard', 'projects', 'tasks', 'attendance', 'leave', 'chat', 'eod'],
+  },
+  {
+    name: 'Client',
+    slug: 'client',
+    description: 'External client portal user: strictly scoped to own client projects, milestones, shared documents, and tickets',
+    isSystem: true,
+    permissionKeys: [
+      P.CLIENT_PORTAL_VIEW,
+      P.CLIENT_PORTAL_TICKETS,
+      P.CLIENT_PORTAL_DOCUMENTS,
+    ],
+    menuKeys: ['client_portal', 'notifications'],
   },
 ];
 

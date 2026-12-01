@@ -32,6 +32,7 @@ export const resetPasswordSchema = z.object({
 export const updateProfileSchema = z.object({
   firstName: z.string().trim().min(2, 'First name must be at least 2 characters').max(50),
   lastName: z.string().trim().max(50).optional().default(''),
+  profilePhotoUrl: z.union([z.string().trim().url('Valid photo URL required'), z.literal('')]).optional(),
 });
 
 export const changePasswordSchema = z.object({

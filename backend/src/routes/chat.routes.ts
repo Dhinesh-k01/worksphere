@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { PERMISSIONS } from '../config/permissions.js';
 import {
+  deleteMessage,
+  editMessage,
   getConversationMembers,
   getProjectConversation,
   getTaskConversation,
@@ -20,6 +22,7 @@ import { requireAnyPermission, requirePermissions } from '../middlewares/rbac.mi
 import { validateRequest } from '../middlewares/validate.middleware.js';
 import {
   conversationIdParamSchema,
+  editMessageSchema,
   listMessagesQuerySchema,
   messageIdParamSchema,
   projectIdParamSchema,
@@ -79,6 +82,18 @@ router.post(
   chatRateLimiter,
   validateRequest({ params: conversationIdParamSchema, body: sendMessageSchema }),
   sendMessage
+);
+router.patch(
+  '/conversations/:conversationId/messages/:messageId',
+  anyChat,
+  validateRequest({ params: messageIdParamSchema, body: editMessageSchema }),
+  editMessage
+);
+router.delete(
+  '/conversations/:conversationId/messages/:messageId',
+  anyChat,
+  validateRequest({ params: messageIdParamSchema }),
+  deleteMessage
 );
 router.post(
   '/conversations/:conversationId/read',

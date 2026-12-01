@@ -96,7 +96,7 @@ export const AuditLogsPage = () => {
   ];
 
   return (
-    <Box sx={{ maxWidth: 1200 }}>
+    <Box sx={{ width: '100%' }}>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h4" gutterBottom>
           Audit Logs

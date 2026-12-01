@@ -8,6 +8,7 @@ export const QUEUE_NAMES = {
   NOTIFICATIONS: 'ws-notifications',
   EOD: 'ws-eod-reports',
   SCHEDULER: 'ws-scheduler',
+  EMAIL: 'ws-email',
 } as const;
 
 export const SCHEDULER_TICK_ID = 'ws-minute-tick';
@@ -181,6 +182,26 @@ export const getQueueMetrics = async () => {
   );
 
   return { enabled: true, queues: stats };
+};
+
+export interface EmailJobPayload {
+  kind: 'employee_invite' | 'client_invite' | 'password_reset' | 'invite_reminder';
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+export const enqueueEmailJob = async (
+  payload: EmailJobPayload,
+  idempotencyKey?: string
+) => {
+  const queue = getOrCreateQueue(QUEUE_NAMES.EMAIL);
+  return queue.add(
+    payload.kind,
+    payload,
+    idempotencyKey ? { jobId: `email-${payload.kind}-${idempotencyKey}` } : undefined
+  );
 };
 
 export const closeQueues = async (): Promise<void> => {

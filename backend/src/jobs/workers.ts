@@ -1,10 +1,11 @@
 import { Job, Worker } from 'bullmq';
 import { Employee, Notification } from '../models/index.js';
 import { cacheService } from '../services/cache.service.js';
+import { emailService } from '../services/email.service.js';
 import { eodService } from '../services/eod.service.js';
 import { reportService } from '../services/report.service.js';
 import { schedulerService } from '../services/scheduler.service.js';
-import { BulkEmployeeRow, getBullConnection, QUEUE_NAMES } from './queues.js';
+import { BulkEmployeeRow, EmailJobPayload, getBullConnection, QUEUE_NAMES } from './queues.js';
 
 const workers: Worker[] = [];
 
@@ -98,7 +99,31 @@ export const startWorkers = (): void => {
     { connection, concurrency: 1 }
   );
 
-  for (const w of [bulkImportWorker, reportWorker, notificationWorker, eodWorker, schedulerWorker]) {
+  const emailWorker = new Worker(
+    QUEUE_NAMES.EMAIL,
+    async (job: Job<EmailJobPayload>) => {
+      if (!emailService.isConfigured()) {
+        return { skipped: true, reason: 'smtp_not_configured', kind: job.data.kind };
+      }
+      await emailService.send({
+        to: job.data.to,
+        subject: job.data.subject,
+        text: job.data.text,
+        html: job.data.html,
+      });
+      return { sent: true, kind: job.data.kind };
+    },
+    { connection, concurrency: 5 }
+  );
+
+  for (const w of [
+    bulkImportWorker,
+    reportWorker,
+    notificationWorker,
+    eodWorker,
+    schedulerWorker,
+    emailWorker,
+  ]) {
     w.on('failed', (job, err) => {
       console.error(`[BullMQ] Job ${job?.id} failed:`, err.message);
     });

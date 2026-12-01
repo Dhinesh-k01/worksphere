@@ -370,7 +370,7 @@ export const ChatPage = () => {
   );
 
   return (
-    <Box sx={{ maxWidth: 1240 }}>
+    <Box sx={{ width: '100%' }}>
       <Box sx={{ mb: 2.5 }}>
         <Typography variant="h4" gutterBottom>
           Team Chat

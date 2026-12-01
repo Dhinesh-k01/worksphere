@@ -30,6 +30,7 @@ export const listMessagesQuerySchema = z.object({
 export const sendMessageSchema = z.object({
   messageType: z.enum(['text', 'image', 'file']).default('text'),
   content: z.string().trim().max(4000, 'Message must be at most 4000 characters').optional(),
+  replyToMessageId: objectIdSchema.optional(),
   attachment: z
     .object({
       fileName: z.string().trim().min(1).max(160),
@@ -39,4 +40,12 @@ export const sendMessageSchema = z.object({
       sizeBytes: z.number().int().positive(),
     })
     .optional(),
+});
+
+export const editMessageSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Message content cannot be empty')
+    .max(4000, 'Message must be at most 4000 characters'),
 });

@@ -54,7 +54,7 @@ export const DashboardPage = () => {
   }, [loadDashboard]);
 
   return (
-    <Box sx={{ maxWidth: 1200 }}>
+    <Box sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"

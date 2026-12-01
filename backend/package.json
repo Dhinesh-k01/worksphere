@@ -10,9 +10,11 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
     "db:seed": "tsx src/scripts/seed.ts",
+    "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "db:seed:dev": "tsx src/scripts/seedDevAdmin.ts",
     "db:indexes": "tsx src/scripts/syncIndexes.ts",
     "db:migrate:identities": "tsx src/scripts/migrateIdentities.ts",
+    "db:migrate:invites": "tsx src/scripts/migrateInviteStatus.ts",
     "db:migrate:advanced": "tsx src/scripts/migrateAdvancedFeatures.ts",
     "db:reset-default-passwords": "tsx src/scripts/resetDefaultPasswords.ts"
   },

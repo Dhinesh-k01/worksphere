@@ -16,6 +16,7 @@ export interface IHoliday extends Document {
   type: HolidayType;
   description?: string;
   applicableDepartments: Types.ObjectId[];
+  locations: string[];
   isPaid: boolean;
   isOptional: boolean;
   status: 'active' | 'inactive';
@@ -37,6 +38,7 @@ const holidaySchema = new Schema<IHoliday>(
     },
     description: { type: String, default: '', trim: true, maxlength: 500 },
     applicableDepartments: [{ type: Schema.Types.ObjectId, ref: 'Department' }],
+    locations: { type: [String], default: [] },
     isPaid: { type: Boolean, default: true },
     isOptional: { type: Boolean, default: false },
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },

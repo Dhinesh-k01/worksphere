@@ -27,6 +27,13 @@ export interface EmployeeItem {
   designation: string;
   joiningDate: string;
   employmentStatus: EmploymentStatus;
+  userId?: {
+    _id: string;
+    status?: 'invited' | 'active' | 'disabled';
+    isActive?: boolean;
+    inviteExpiresAt?: string;
+    inviteUsedAt?: string;
+  } | null;
   reportingManagerId?: {
     _id: string;
     firstName: string;
@@ -57,6 +64,13 @@ export interface EmployeePayload {
   designation: string;
   joiningDate: string;
   employmentStatus: EmploymentStatus;
+  userId?: {
+    _id: string;
+    status?: 'invited' | 'active' | 'disabled';
+    isActive?: boolean;
+    inviteExpiresAt?: string;
+    inviteUsedAt?: string;
+  } | null;
   reportingManagerId?: string | null;
   profilePhotoUrl?: string;
 }

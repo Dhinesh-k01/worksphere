@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   exportReportCsv,
   getAnalyticsOverview,
+  getEnterpriseAnalytics,
 } from '../controllers/report.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { requirePermissions } from '../middlewares/rbac.middleware.js';
@@ -19,6 +20,11 @@ router.get(
   '/overview',
   validateRequest({ query: reportFilterQuerySchema }),
   getAnalyticsOverview
+);
+router.get(
+  '/enterprise',
+  validateRequest({ query: reportFilterQuerySchema }),
+  getEnterpriseAnalytics
 );
 router.get(
   '/export',

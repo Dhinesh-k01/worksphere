@@ -12,22 +12,34 @@ import { PermissionRoute } from './components/PermissionRoute';
 import { MainLayout } from './layouts/MainLayout';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/auth/LoginPage';
-import { RegisterPage } from './pages/auth/RegisterPage';
+import { AcceptInvitePage } from './pages/auth/AcceptInvitePage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { RolesPage } from './pages/admin/RolesPage';
 import { AuditLogsPage } from './pages/admin/AuditLogsPage';
 import { DepartmentsPage } from './pages/departments/DepartmentsPage';
+import { ClientsPage } from './pages/clients/ClientsPage';
 import { EmployeesPage } from './pages/employees/EmployeesPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
+import { ProjectAssignmentsPage } from './pages/projects/ProjectAssignmentsPage';
 import { TasksPage } from './pages/tasks/TasksPage';
 import { TaskDetailsPage } from './pages/tasks/TaskDetailsPage';
+import { TimeTrackingPage } from './pages/time/TimeTrackingPage';
+import { TimesheetsPage } from './pages/time/TimesheetsPage';
+import { TicketsPage } from './pages/tickets/TicketsPage';
 import { ChatPage } from './pages/chat/ChatPage';
+import { MeetingsPage } from './pages/communication/MeetingsPage';
+import { EventsRecorderPage } from './pages/communication/EventsRecorderPage';
+import { ProjectRepositoryPage } from './pages/documents/ProjectRepositoryPage';
+import { ReimbursementsPage } from './pages/finance/ReimbursementsPage';
+import { ClientPortalPage } from './pages/clients/ClientPortalPage';
 import { EodReportsPage } from './pages/eod/EodReportsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { AttendanceLeavePage } from './pages/attendance/AttendanceLeavePage';
 import { AttendanceMasterPage } from './pages/attendance/AttendanceMasterPage';
 import { HrConfigurationPage } from './pages/hr/HrConfigurationPage';
+import { HolidayCalendarPage } from './pages/hr/HolidayCalendarPage';
+import { CelebrationsPage } from './pages/hr/CelebrationsPage';
 import { AnalyticsPage } from './pages/analytics/AnalyticsPage';
 import { ProfileSettingsPage } from './pages/profile/ProfileSettingsPage';
 
@@ -42,7 +54,8 @@ export function App() {
               <BrowserRouter>
                 <Routes>
                   <Route path="/login" element={<LoginPage />} />
-                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/register" element={<Navigate to="/login" replace />} />
+                  <Route path="/accept-invite" element={<AcceptInvitePage />} />
                   <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
 
@@ -61,9 +74,19 @@ export function App() {
                         <Route path="/departments" element={<DepartmentsPage />} />
                       </Route>
                       <Route
+                        element={<PermissionRoute requiredPermissions={['client.read']} />}
+                      >
+                        <Route path="/clients" element={<ClientsPage />} />
+                      </Route>
+                      <Route
                         element={<PermissionRoute requiredPermissions={['project.read']} />}
                       >
                         <Route path="/projects" element={<ProjectsPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['project.assignment.read']} />}
+                      >
+                        <Route path="/project-assignments" element={<ProjectAssignmentsPage />} />
                       </Route>
                       <Route
                         element={<PermissionRoute requiredPermissions={['task.read']} />}
@@ -72,9 +95,49 @@ export function App() {
                         <Route path="/tasks/:id" element={<TaskDetailsPage />} />
                       </Route>
                       <Route
+                        element={<PermissionRoute requiredPermissions={['time_entry.read']} />}
+                      >
+                        <Route path="/time-tracking" element={<TimeTrackingPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['timesheet.read']} />}
+                      >
+                        <Route path="/timesheets" element={<TimesheetsPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['ticket.read']} />}
+                      >
+                        <Route path="/tickets" element={<TicketsPage />} />
+                      </Route>
+                      <Route
                         element={<PermissionRoute requiredAny={['chat.project', 'chat.task']} />}
                       >
                         <Route path="/chat" element={<ChatPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['meeting.read']} />}
+                      >
+                        <Route path="/meetings" element={<MeetingsPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['events.read']} />}
+                      >
+                        <Route path="/events-recorder" element={<EventsRecorderPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['document.read']} />}
+                      >
+                        <Route path="/project-repository" element={<ProjectRepositoryPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['reimbursement.read']} />}
+                      >
+                        <Route path="/reimbursements" element={<ReimbursementsPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['client_portal.view']} />}
+                      >
+                        <Route path="/client-portal" element={<ClientPortalPage />} />
                       </Route>
                       <Route
                         element={
@@ -93,6 +156,20 @@ export function App() {
                         element={<PermissionRoute requiredPermissions={['attendance.master.read']} />}
                       >
                         <Route path="/attendance-master" element={<AttendanceMasterPage />} />
+                      </Route>
+                      <Route
+                        element={
+                          <PermissionRoute
+                            requiredAny={['attendance.read', 'holiday.manage', 'hr.config.read']}
+                          />
+                        }
+                      >
+                        <Route path="/holidays" element={<HolidayCalendarPage />} />
+                      </Route>
+                      <Route
+                        element={<PermissionRoute requiredPermissions={['hr.celebrations.read']} />}
+                      >
+                        <Route path="/celebrations" element={<CelebrationsPage />} />
                       </Route>
                       <Route
                         element={

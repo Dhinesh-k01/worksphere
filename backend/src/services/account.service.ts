@@ -1,18 +1,23 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 import { ClientSession, Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { Employee, Role, User } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
+import { generateOpaqueToken, hashToken } from '../utils/jwt.js';
 import { identityService } from './identity.service.js';
 
 const BCRYPT_ROUNDS = 12;
 
 export interface ProvisionResult {
   userId: string;
-  /** true when a new login was created with the default password. */
+  /** true when a new invited login was created. */
   created: boolean;
-  /** true when an existing self-registered account was linked instead. */
+  /** true when an existing account was linked instead. */
   linked: boolean;
+  /** Present only transiently in-memory so the caller can dispatch the invite email after commit. */
+  rawInviteToken?: string;
+  inviteExpiresAt?: Date;
 }
 
 /**
@@ -73,24 +78,39 @@ export class AccountService {
       linkedOtherId: employeeId,
       session,
     });
+    const rawInviteToken = generateOpaqueToken(32);
+    const inviteTokenHash = hashToken(rawInviteToken);
+    const inviteExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    const randomHash =
+      passwordHash ?? (await bcrypt.hash(crypto.randomBytes(24).toString('hex'), BCRYPT_ROUNDS));
+
     await User.create(
       [
         {
           _id: userId,
           email,
-          passwordHash: passwordHash ?? (await this.hashDefaultPassword()),
+          passwordHash: randomHash,
           firstName: employee.firstName,
           lastName: employee.lastName,
           roles: [role._id],
           employeeId,
-          isActive: true,
-          mustChangePassword: true,
+          status: 'invited',
+          isActive: false,
+          mustChangePassword: false,
+          inviteTokenHash,
+          inviteExpiresAt,
         },
       ],
       { session }
     );
     await Employee.updateOne({ _id: employeeId }, { $set: { userId } }, { session });
-    return { userId: String(userId), created: true, linked: false };
+    return {
+      userId: String(userId),
+      created: true,
+      linked: false,
+      rawInviteToken,
+      inviteExpiresAt,
+    };
   }
 }
 

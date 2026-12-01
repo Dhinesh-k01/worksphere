@@ -6,11 +6,10 @@ import {
   clearAuth,
   loginUser,
   logoutUser,
-  registerUser,
 } from '../store/slices/authSlice';
 import { clearDashboard } from '../store/slices/dashboardSlice';
 import { fetchSystemMeta } from '../store/slices/metaSlice';
-import { LoginInput, RegisterInput } from '../types/auth.types';
+import { LoginInput } from '../types/auth.types';
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const dispatch = useAppDispatch();
@@ -50,13 +49,6 @@ export const useAuth = () => {
     [dispatch]
   );
 
-  const register = useCallback(
-    async (input: RegisterInput) => {
-      await dispatch(registerUser(input)).unwrap();
-    },
-    [dispatch]
-  );
-
   const logout = useCallback(async () => {
     await dispatch(logoutUser());
     dispatch(clearDashboard());
@@ -67,7 +59,6 @@ export const useAuth = () => {
     isAuthenticated: Boolean(user),
     isLoading,
     login,
-    register,
     logout,
   };
 };

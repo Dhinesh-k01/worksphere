@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   AppBar,
   Avatar,
   Badge,
@@ -24,8 +25,10 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import InstallMobileOutlinedIcon from '@mui/icons-material/InstallMobileOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
@@ -33,6 +36,7 @@ import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import CircularProgress from '@mui/material/CircularProgress';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { CheckoutReminderDialog } from '../components/attendance/CheckoutReminderDialog';
+import { ReminderAlertDialog } from '../components/notifications/ReminderAlertDialog';
 import { AppBreadcrumbs } from '../components/common/AppBreadcrumbs';
 import { useToast } from '../components/common/ToastProvider';
 import {
@@ -43,6 +47,7 @@ import {
 } from '../config/menuRegistry';
 import { useAuth } from '../context/AuthContext';
 import { usePermission } from '../hooks/usePermission';
+import { usePwa } from '../hooks/usePwa';
 import {
   NotificationItem,
   notificationService,
@@ -74,7 +79,7 @@ const loadInitialExpanded = (): Record<string, boolean> => {
     // ignore
   }
   const defaults: Record<string, boolean> = {};
-  for (const cat of MENU_CATEGORIES) defaults[cat.id] = true;
+  for (const cat of MENU_CATEGORIES) defaults[cat.id] = false;
   return defaults;
 };
 
@@ -131,6 +136,8 @@ export const MainLayout = () => {
   useEffect(() => {
     initNotificationSound();
   }, []);
+
+  const { canInstall, promptInstall, isOnline, updateAvailable, applyUpdate } = usePwa();
 
   // Offline case: a checkout reminder sent while the user was away is shown
   // after login, but only if they are still checked in.
@@ -310,7 +317,7 @@ export const MainLayout = () => {
 
   const toggleGroup = (groupId: string) => {
     setExpandedGroups((prev) => {
-      const next = { ...prev, [groupId]: !(prev[groupId] ?? true) };
+      const next = { ...prev, [groupId]: !(prev[groupId] ?? false) };
       try {
         localStorage.setItem(SIDEBAR_EXPANDED_KEY, JSON.stringify(next));
       } catch {
@@ -365,7 +372,7 @@ export const MainLayout = () => {
       <Divider />
       <List sx={{ px: 1.25, py: 1.5, flex: 1, overflowY: 'auto' }}>
         {visibleCategories.map(({ category, items }) => {
-          const isOpen = expandedGroups[category.id] ?? true;
+          const isOpen = expandedGroups[category.id] ?? false;
           const hasActiveChild = items.some((item) => isMenuRouteActive(item, location.pathname));
           return (
             <Box key={category.id} sx={{ mb: 1 }}>
@@ -373,10 +380,14 @@ export const MainLayout = () => {
                 onClick={() => toggleGroup(category.id)}
                 sx={{
                   borderRadius: 1.5,
-                  py: 0.65,
+                  py: 0.75,
                   px: 1.25,
-                  mb: 0.25,
-                  color: hasActiveChild ? 'primary.main' : 'text.secondary',
+                  mb: 0.35,
+                  bgcolor: hasActiveChild ? 'rgba(30, 64, 175, 0.08)' : 'rgba(15, 23, 42, 0.03)',
+                  color: hasActiveChild ? 'primary.main' : 'text.primary',
+                  '&:hover': {
+                    bgcolor: hasActiveChild ? 'rgba(30, 64, 175, 0.12)' : 'rgba(15, 23, 42, 0.06)',
+                  },
                 }}
               >
                 <ListItemIcon sx={{ minWidth: 28, color: 'inherit' }}>
@@ -385,7 +396,7 @@ export const MainLayout = () => {
                 <ListItemText
                   primary={category.label}
                   primaryTypographyProps={{
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: 700,
                     letterSpacing: '0.04em',
                     textTransform: 'uppercase',
@@ -394,7 +405,15 @@ export const MainLayout = () => {
                 {isOpen ? <ExpandLessIcon sx={{ fontSize: 16 }} /> : <ExpandMoreIcon sx={{ fontSize: 16 }} />}
               </ListItemButton>
               <Collapse in={isOpen} timeout="auto" unmountOnExit={false}>
-                <List disablePadding sx={{ pl: 0.5 }}>
+                <List
+                  disablePadding
+                  sx={{
+                    ml: 1.5,
+                    pl: 1,
+                    borderLeft: '2px solid',
+                    borderColor: hasActiveChild ? 'primary.light' : 'divider',
+                  }}
+                >
                   {items.map((item) => {
                     const isActive = isMenuRouteActive(item, location.pathname);
                     return (
@@ -407,10 +426,10 @@ export const MainLayout = () => {
                           }}
                           sx={{
                             borderRadius: 1.5,
-                            py: 0.75,
-                            pl: 1.75,
+                            py: 0.65,
+                            pl: 1.25,
                             '&.Mui-selected': {
-                              bgcolor: 'rgba(30, 64, 175, 0.08)',
+                              bgcolor: 'rgba(30, 64, 175, 0.09)',
                               color: 'primary.main',
                               '& .MuiListItemIcon-root': {
                                 color: 'primary.main',
@@ -418,7 +437,7 @@ export const MainLayout = () => {
                             },
                           }}
                         >
-                          <ListItemIcon sx={{ minWidth: 32 }}>
+                          <ListItemIcon sx={{ minWidth: 30 }}>
                             {item.route === '/chat' ? (
                               <Badge color="primary" badgeContent={chatUnread} max={99}>
                                 {getMenuIcon(item.iconKey)}
@@ -430,8 +449,8 @@ export const MainLayout = () => {
                           <ListItemText
                             primary={item.label}
                             primaryTypographyProps={{
-                              fontSize: 13.5,
-                              fontWeight: isActive ? 600 : 500,
+                              fontSize: 13,
+                              fontWeight: isActive ? 600 : 400,
                             }}
                           />
                         </ListItemButton>
@@ -445,14 +464,54 @@ export const MainLayout = () => {
         })}
       </List>
       <Divider />
-      <Box sx={{ p: 2 }}>
-        <Typography variant="caption" color="text.secondary" display="block">
-          WorkSphere Platform
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          v1.0.0
-        </Typography>
-      </Box>
+      {user && (
+        <Box sx={{ p: 1.5, bgcolor: 'rgba(15, 23, 42, 0.02)' }}>
+          <Stack direction="row" spacing={1.25} alignItems="center" justifyContent="space-between">
+            <Stack
+              direction="row"
+              spacing={1.25}
+              alignItems="center"
+              sx={{ minWidth: 0, cursor: 'pointer' }}
+              onClick={() => navigate('/profile')}
+            >
+              <Avatar
+                src={user.profilePhotoUrl || undefined}
+                sx={{
+                  width: 34,
+                  height: 34,
+                  bgcolor: 'primary.main',
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+              >
+                {initials}
+              </Avatar>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" fontWeight={600} noWrap>
+                  {user.firstName} {user.lastName}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  noWrap
+                  sx={{ display: 'block', textTransform: 'capitalize' }}
+                >
+                  {user.roles[0]?.replace(/_/g, ' ') ?? 'user'}
+                </Typography>
+              </Box>
+            </Stack>
+            <IconButton
+              size="small"
+              color="error"
+              aria-label="Logout"
+              title="Logout"
+              onClick={handleLogout}
+            >
+              <LogoutOutlinedIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+        </Box>
+      )}
     </Box>
   );
 
@@ -490,6 +549,25 @@ export const MainLayout = () => {
 
           {user && (
             <Stack direction="row" spacing={1} alignItems="center">
+              {!isOnline && (
+                <Chip
+                  icon={<CloudOffOutlinedIcon />}
+                  label="Offline"
+                  color="warning"
+                  size="small"
+                />
+              )}
+              {canInstall && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<InstallMobileOutlinedIcon />}
+                  onClick={() => void promptInstall()}
+                  sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                >
+                  Install App
+                </Button>
+              )}
               <IconButton
                 size="small"
                 aria-label="Notifications"
@@ -516,6 +594,7 @@ export const MainLayout = () => {
                 aria-label="User menu"
               >
                 <Avatar
+                  src={user.profilePhotoUrl || undefined}
                   sx={{
                     width: 32,
                     height: 32,
@@ -608,6 +687,7 @@ export const MainLayout = () => {
       </Popover>
 
       <CheckoutReminderDialog />
+      <ReminderAlertDialog />
 
       <Menu
         anchorEl={profileAnchor}
@@ -615,17 +695,46 @@ export const MainLayout = () => {
         onClose={() => setProfileAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{
+          paper: {
+            sx: {
+              width: 264,
+              mt: 1,
+              borderRadius: 2.5,
+              border: '1px solid',
+              borderColor: 'divider',
+              boxShadow: '0 12px 28px rgba(15, 23, 42, 0.12)',
+            },
+          },
+        }}
       >
-        <Box sx={{ px: 2, py: 1 }}>
-          <Typography variant="subtitle2" fontWeight={600}>
-            {user?.firstName} {user?.lastName}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {user?.email}
-          </Typography>
+        <Box sx={{ px: 2, py: 1.5, bgcolor: 'rgba(15, 23, 42, 0.02)' }}>
+          <Stack direction="row" spacing={1.5} alignItems="center">
+            <Avatar
+              src={user?.profilePhotoUrl || undefined}
+              sx={{ width: 40, height: 40, bgcolor: 'primary.main', fontWeight: 700 }}
+            >
+              {initials}
+            </Avatar>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="subtitle2" fontWeight={700} noWrap>
+                {user?.firstName} {user?.lastName}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" noWrap display="block">
+                {user?.email}
+              </Typography>
+              <Chip
+                size="small"
+                label={user?.roles[0]?.replace(/_/g, ' ') ?? 'user'}
+                variant="outlined"
+                sx={{ mt: 0.5, height: 20, fontSize: 11, textTransform: 'capitalize' }}
+              />
+            </Box>
+          </Stack>
         </Box>
         <Divider />
         <MenuItem
+          sx={{ py: 1.1 }}
           onClick={() => {
             setProfileAnchor(null);
             navigate('/profile');
@@ -636,8 +745,8 @@ export const MainLayout = () => {
           </ListItemIcon>
           Profile &amp; Settings
         </MenuItem>
-        <MenuItem onClick={handleLogout}>
-          <ListItemIcon>
+        <MenuItem sx={{ py: 1.1, color: 'error.main' }} onClick={handleLogout}>
+          <ListItemIcon sx={{ color: 'error.main' }}>
             <LogoutOutlinedIcon fontSize="small" />
           </ListItemIcon>
           Logout
@@ -677,6 +786,19 @@ export const MainLayout = () => {
         }}
       >
         <AppBreadcrumbs />
+        {updateAvailable && (
+          <Alert
+            severity="info"
+            sx={{ mb: 2 }}
+            action={
+              <Button color="inherit" size="small" onClick={applyUpdate}>
+                Reload
+              </Button>
+            }
+          >
+            A new version of WorkSphere is ready.
+          </Alert>
+        )}
         <Outlet />
       </Box>
     </Box>

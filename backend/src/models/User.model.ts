@@ -1,5 +1,7 @@
 import { Document, Schema, Types, model } from 'mongoose';
 
+export type UserStatus = 'invited' | 'active' | 'disabled';
+
 export interface IUser extends Document {
   email: string;
   passwordHash: string;
@@ -8,11 +10,21 @@ export interface IUser extends Document {
   countryCode?: string;
   mobileNumber?: string;
   phoneE164?: string;
+  profilePhotoUrl?: string;
   roles: Types.ObjectId[];
   employeeId?: Types.ObjectId;
+  clientId?: Types.ObjectId;
+  status: UserStatus;
   isActive: boolean;
   /** True while the account still uses the admin-issued default password. */
   mustChangePassword: boolean;
+  inviteTokenHash?: string;
+  inviteExpiresAt?: Date;
+  inviteUsedAt?: Date;
+  invitedByUserId?: Types.ObjectId;
+  disabledAt?: Date;
+  disabledByUserId?: Types.ObjectId;
+  disabledReason?: string;
   lastLoginAt?: Date;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: Date;
@@ -57,6 +69,11 @@ const userSchema = new Schema<IUser>(
       type: String,
       trim: true,
     },
+    profilePhotoUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     roles: [
       {
         type: Schema.Types.ObjectId,
@@ -68,6 +85,15 @@ const userSchema = new Schema<IUser>(
       type: Schema.Types.ObjectId,
       ref: 'Employee',
     },
+    clientId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Client',
+    },
+    status: {
+      type: String,
+      enum: ['invited', 'active', 'disabled'],
+      default: 'active',
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -75,6 +101,32 @@ const userSchema = new Schema<IUser>(
     mustChangePassword: {
       type: Boolean,
       default: false,
+    },
+    inviteTokenHash: {
+      type: String,
+      select: false,
+    },
+    inviteExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    inviteUsedAt: {
+      type: Date,
+    },
+    invitedByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    disabledAt: {
+      type: Date,
+    },
+    disabledByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    disabledReason: {
+      type: String,
+      trim: true,
     },
     lastLoginAt: {
       type: Date,

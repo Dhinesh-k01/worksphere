@@ -6,6 +6,7 @@ import { connectRedis, disconnectRedis } from './config/redis.js';
 import { closeQueues } from './jobs/queues.js';
 import { flushInProcessJobs } from './jobs/dispatcher.js';
 import { closeWorkers, startWorkers } from './jobs/workers.js';
+import { syncPermissionsAndSuperAdmin } from './services/rbacSync.service.js';
 import { startScheduler, stopScheduler } from './services/scheduler.service.js';
 import { closeSocketServer, initSocketServer } from './sockets/socket.js';
 
@@ -14,6 +15,7 @@ let server: http.Server | undefined;
 const startServer = async () => {
   try {
     await connectDatabase();
+    await syncPermissionsAndSuperAdmin();
     await connectRedis();
     startWorkers();
 

@@ -57,9 +57,19 @@ const MODULE_LABELS: Record<string, string> = {
   users: 'Users',
   employee: 'Employees',
   department: 'Departments',
+  client: 'Client Master',
+  client_portal: 'Client Portal',
   project: 'Projects',
   task: 'Tasks',
+  ticket: 'Ticketing System',
+  time_entry: 'Time Tracking',
+  timesheet: 'Timesheets',
   chat: 'Team Chat',
+  meeting: 'Meetings',
+  events: 'Events Recorder',
+  document: 'Project Repository',
+  reimbursement: 'Reimbursements',
+  reminder: 'Reminders & Notifications',
   eod: 'EOD Reports',
   attendance: 'Attendance',
   hr_config: 'HR & Attendance Configuration',
@@ -291,7 +301,7 @@ export const RolesPage = () => {
   };
 
   return (
-    <Box sx={{ maxWidth: 1120 }}>
+    <Box sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"
@@ -389,13 +399,14 @@ export const RolesPage = () => {
                           </Stack>
                         </TableCell>
                         <TableCell align="right">
-                          <Button
+                          <IconButton
                             size="small"
-                            startIcon={<EditOutlinedIcon fontSize="small" />}
+                            title="Edit Role"
+                            aria-label="Edit Role"
                             onClick={() => openEditRole(role)}
                           >
-                            Edit
-                          </Button>
+                            <EditOutlinedIcon fontSize="small" />
+                          </IconButton>
                         </TableCell>
                       </TableRow>
                     ))}

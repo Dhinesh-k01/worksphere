@@ -7,7 +7,6 @@ import {
   login,
   logout,
   refresh,
-  register,
   resetPassword,
   updateProfile,
 } from '../controllers/auth.controller.js';
@@ -18,7 +17,6 @@ import {
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
-  registerSchema,
   resetPasswordSchema,
   updateProfileSchema,
 } from '../validators/auth.validator.js';
@@ -26,12 +24,12 @@ import {
 const router = Router();
 
 router.get('/csrf-token', getCsrfToken);
-router.post(
-  '/register',
-  authRateLimiter,
-  validateRequest({ body: registerSchema }),
-  register
-);
+router.post('/register', (_req, res) => {
+  res.status(403).json({
+    success: false,
+    message: 'Public registration is disabled. WorkSphere is invitation-only.',
+  });
+});
 router.post(
   '/login',
   authRateLimiter,

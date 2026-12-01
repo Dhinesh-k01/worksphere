@@ -331,7 +331,7 @@ export const TasksPage = () => {
   ];
 
   return (
-    <Box sx={{ maxWidth: 1240 }}>
+    <Box sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"

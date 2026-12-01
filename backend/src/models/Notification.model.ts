@@ -12,6 +12,11 @@ export type NotificationType =
   | 'chat_message'
   | 'eod_report'
   | 'checkout_reminder'
+  | 'reminder'
+  | 'ticket_update'
+  | 'meeting_reminder'
+  | 'reimbursement_update'
+  | 'timesheet_reminder'
   | 'system';
 
 export const NOTIFICATION_TYPES: NotificationType[] = [
@@ -26,6 +31,11 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   'chat_message',
   'eod_report',
   'checkout_reminder',
+  'reminder',
+  'ticket_update',
+  'meeting_reminder',
+  'reimbursement_update',
+  'timesheet_reminder',
   'system',
 ];
 

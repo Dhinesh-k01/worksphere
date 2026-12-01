@@ -12,7 +12,13 @@ export class UserRepository extends BaseRepository<IUser> {
     pagination: PaginationOptions
   ): Promise<PaginatedResult<Record<string, unknown>>> {
     return this.findPaginated(filter, pagination, {
-      projection: { passwordHash: 0, passwordResetTokenHash: 0, passwordResetExpiresAt: 0 },
+      projection: {
+        passwordHash: 0,
+        passwordResetTokenHash: 0,
+        passwordResetExpiresAt: 0,
+        inviteTokenHash: 0,
+        inviteExpiresAt: 0,
+      },
       populate: { path: 'roles', select: 'name slug' },
     });
   }
@@ -46,6 +52,14 @@ export class UserRepository extends BaseRepository<IUser> {
         passwordResetExpiresAt: { $gt: new Date() },
       })
       .select('+passwordResetTokenHash +passwordResetExpiresAt')
+      .exec();
+  }
+
+  async findByInviteTokenHash(tokenHash: string) {
+    return this.model
+      .findOne({ inviteTokenHash: tokenHash })
+      .select('+inviteTokenHash +inviteExpiresAt')
+      .populate('roles', 'name slug')
       .exec();
   }
 }

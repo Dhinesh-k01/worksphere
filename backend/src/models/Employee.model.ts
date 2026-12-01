@@ -31,6 +31,20 @@ export interface IEmployee extends Document {
   departmentId: Types.ObjectId;
   designation: string;
   joiningDate: Date;
+  dateOfBirth?: Date;
+  hideBirthday?: boolean;
+  gender?: 'male' | 'female' | 'non_binary' | 'prefer_not_to_say';
+  personalEmail?: string;
+  workLocation?: string;
+  employeeType?: 'full_time' | 'part_time' | 'contract' | 'intern';
+  emergencyContact?: {
+    name?: string;
+    relationship?: string;
+    phone?: string;
+  };
+  skills?: string[];
+  certifications?: string[];
+  qualifications?: string[];
   employmentStatus: EmploymentStatus;
   reportingManagerId?: Types.ObjectId;
   profilePhotoUrl?: string;
@@ -124,6 +138,49 @@ const employeeSchema = new Schema<IEmployee>(
     joiningDate: {
       type: Date,
       required: true,
+    },
+    dateOfBirth: {
+      type: Date,
+    },
+    hideBirthday: {
+      type: Boolean,
+      default: false,
+    },
+    gender: {
+      type: String,
+      enum: ['male', 'female', 'non_binary', 'prefer_not_to_say'],
+    },
+    personalEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+    },
+    workLocation: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    employeeType: {
+      type: String,
+      enum: ['full_time', 'part_time', 'contract', 'intern'],
+      default: 'full_time',
+    },
+    emergencyContact: {
+      name: { type: String, trim: true },
+      relationship: { type: String, trim: true },
+      phone: { type: String, trim: true },
+    },
+    skills: {
+      type: [String],
+      default: [],
+    },
+    certifications: {
+      type: [String],
+      default: [],
+    },
+    qualifications: {
+      type: [String],
+      default: [],
     },
     employmentStatus: {
       type: String,

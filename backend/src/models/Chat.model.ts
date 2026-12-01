@@ -141,6 +141,10 @@ export interface IMessage extends Document {
   senderId: Types.ObjectId; // User id, always derived from the authenticated user
   messageType: MessageType;
   content: string;
+  replyToMessageId?: Types.ObjectId;
+  editedAt?: Date;
+  isDeleted?: boolean;
+  deletedAt?: Date;
   attachmentMetadata?: IMessageAttachment;
   systemEvent?: IMessageSystemEvent;
   createdAt: Date;
@@ -164,6 +168,10 @@ const messageSchema = new Schema<IMessage>(
     senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     messageType: { type: String, enum: ['text', 'image', 'file', 'system'], default: 'text' },
     content: { type: String, trim: true, maxlength: 4000, default: '' },
+    replyToMessageId: { type: Schema.Types.ObjectId, ref: 'Message' },
+    editedAt: { type: Date },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date },
     attachmentMetadata: { type: messageAttachmentSchema, default: undefined },
     systemEvent: {
       type: {

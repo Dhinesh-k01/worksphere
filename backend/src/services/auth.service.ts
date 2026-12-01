@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../config/env.js';
+import { dispatchEmailJob } from '../jobs/dispatcher.js';
 import { extractUserContext } from '../middlewares/auth.middleware.js';
 import { auditLogRepository } from '../repositories/auditLog.repository.js';
 import { refreshTokenRepository } from '../repositories/refreshToken.repository.js';
@@ -57,61 +58,8 @@ export class AuthService {
     return { accessToken, refreshToken, csrfToken, user };
   }
 
-  async register(
-    input: { firstName: string; lastName?: string; email: string; password: string },
-    meta: RequestMeta
-  ): Promise<AuthSessionResult> {
-    const normalizedEmail = input.email.trim().toLowerCase();
-
-    const defaultRole = await roleRepository.findOne({ slug: 'employee', isActive: true });
-    if (!defaultRole) {
-      throw new ApiError(500, 'Default employee role is not configured. Run db:seed first.');
-    }
-
-    const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
-    const createdUserId = await withTransaction(async (session) => {
-      const createdUser = await userRepository.create(
-        {
-          firstName: input.firstName.trim(),
-          lastName: (input.lastName ?? '').trim(),
-          email: normalizedEmail,
-          passwordHash,
-          roles: [defaultRole._id as never],
-          isActive: true,
-        },
-        session
-      );
-
-      await identityService.ensureAvailableAndClaim({
-        type: 'email',
-        value: normalizedEmail,
-        ownerType: 'User',
-        ownerId: String(createdUser._id),
-        session,
-      });
-
-      return String(createdUser._id);
-    });
-
-    const userWithRoles = await userRepository.findByIdWithRoles(createdUserId);
-    if (!userWithRoles) {
-      throw new ApiError(500, 'Failed to load newly registered user');
-    }
-
-    const userContext = extractUserContext(userWithRoles);
-    const session = await this.issueSession(userContext, crypto.randomUUID(), meta);
-
-    await auditLogRepository.create({
-      actorUserId: createdUserId as unknown as never,
-      action: 'auth.register',
-      entityType: 'User',
-      entityId: createdUserId as unknown as never,
-      metadata: { email: normalizedEmail },
-      ipAddress: meta.ipAddress,
-      userAgent: meta.userAgent,
-    });
-
-    return session;
+  async register(): Promise<never> {
+    throw new ApiError(403, 'Public registration is disabled. WorkSphere is invitation-only.');
   }
 
   async login(
@@ -123,7 +71,14 @@ export class AuthService {
       throw new ApiError(401, 'Invalid email or password');
     }
 
-    if (!userDoc.isActive) {
+    if (userDoc.status === 'invited') {
+      throw new ApiError(
+        403,
+        'Invitation pending. Please accept your invitation and set your password before signing in.'
+      );
+    }
+
+    if (!userDoc.isActive || userDoc.status === 'disabled') {
       throw new ApiError(403, 'Account is deactivated. Contact your administrator.');
     }
 
@@ -180,7 +135,8 @@ export class AuthService {
     }
 
     const userDoc = await userRepository.findByIdWithRoles(String(tokenDoc.userId));
-    if (!userDoc || !userDoc.isActive) {
+    const effectiveStatus = userDoc?.status ?? (userDoc?.isActive ? 'active' : 'disabled');
+    if (!userDoc || !userDoc.isActive || effectiveStatus !== 'active') {
       await refreshTokenRepository.revokeFamily(tokenDoc.familyId);
       throw new ApiError(401, 'User account is inactive or not found');
     }
@@ -223,7 +179,8 @@ export class AuthService {
 
   async forgotPassword(email: string, meta: RequestMeta) {
     const userDoc = await userRepository.findByEmailWithPassword(email);
-    if (!userDoc || !userDoc.isActive) {
+    const effectiveStatus = userDoc?.status ?? (userDoc?.isActive ? 'active' : 'disabled');
+    if (!userDoc || !userDoc.isActive || effectiveStatus !== 'active') {
       // Do not reveal whether the email exists
       return { message: 'If an account exists, a password reset link has been issued.' };
     }
@@ -232,6 +189,17 @@ export class AuthService {
     userDoc.passwordResetTokenHash = hashToken(rawToken);
     userDoc.passwordResetExpiresAt = new Date(Date.now() + RESET_TTL_MS);
     await userDoc.save();
+
+    const resetUrl = `${env.appPublicUrl.replace(/\/$/, '')}/reset-password?token=${rawToken}`;
+    await dispatchEmailJob(
+      {
+        kind: 'password_reset',
+        to: userDoc.email,
+        subject: 'WorkSphere — Password Reset Request',
+        text: `Hello ${userDoc.firstName},\n\nUse this single-use link (valid for 30 minutes) to reset your WorkSphere password:\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
+      },
+      `${String(userDoc._id)}-${Math.floor(Date.now() / 60_000)}`
+    );
 
     await auditLogRepository.create({
       actorUserId: userDoc._id as never,
@@ -244,7 +212,6 @@ export class AuthService {
 
     return {
       message: 'If an account exists, a password reset link has been issued.',
-      ...(env.nodeEnv === 'development' ? { resetToken: rawToken } : {}),
     };
   }
 
@@ -279,7 +246,8 @@ export class AuthService {
 
   async getCurrentUser(userId: string): Promise<AuthenticatedUser> {
     const userDoc = await userRepository.findByIdWithRoles(userId);
-    if (!userDoc || !userDoc.isActive) {
+    const effectiveStatus = userDoc?.status ?? (userDoc?.isActive ? 'active' : 'disabled');
+    if (!userDoc || !userDoc.isActive || effectiveStatus !== 'active') {
       throw new ApiError(401, 'User account not found or inactive');
     }
     return extractUserContext(userDoc);
@@ -287,12 +255,19 @@ export class AuthService {
 
   async updateProfile(
     userId: string,
-    input: { firstName: string; lastName?: string },
+    input: { firstName: string; lastName?: string; profilePhotoUrl?: string },
     meta: RequestMeta
   ): Promise<AuthenticatedUser> {
     const safeLastName = (input.lastName ?? '').trim();
+    const updateSet: Record<string, unknown> = {
+      firstName: input.firstName.trim(),
+      lastName: safeLastName,
+    };
+    if (input.profilePhotoUrl !== undefined) {
+      updateSet.profilePhotoUrl = input.profilePhotoUrl.trim();
+    }
     await userRepository.updateById(userId, {
-      $set: { firstName: input.firstName.trim(), lastName: safeLastName },
+      $set: updateSet,
     });
 
     await auditLogRepository.create({

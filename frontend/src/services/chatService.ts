@@ -60,12 +60,28 @@ export interface ChatSender {
   employeeId?: { _id: string; profilePhotoUrl?: string; designation?: string } | null;
 }
 
+export interface ChatReplySummary {
+  _id: string;
+  content: string;
+  messageType: MessageType;
+  isDeleted?: boolean;
+  senderId?: {
+    _id: string;
+    firstName: string;
+    lastName: string;
+  } | null;
+}
+
 export interface ChatMessage {
   _id: string;
   conversationId: string;
   senderId: ChatSender;
   messageType: MessageType;
   content: string;
+  replyToMessageId?: ChatReplySummary | null;
+  editedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
   attachmentMetadata?: {
     fileName: string;
     fileUrl: string;
@@ -188,12 +204,35 @@ export const chatService = {
     payload: {
       messageType: MessageType;
       content?: string;
+      replyToMessageId?: string;
       attachment?: ChatMessage['attachmentMetadata'] & { storageKey?: string };
     }
   ): Promise<ChatMessage> {
     const res = await apiClient.post<ApiEnvelope<ChatMessage>>(
       `/chat/conversations/${conversationId}/messages`,
       payload
+    );
+    return res.data.data;
+  },
+
+  async editMessage(
+    conversationId: string,
+    messageId: string,
+    content: string
+  ): Promise<ChatMessage> {
+    const res = await apiClient.patch<ApiEnvelope<ChatMessage>>(
+      `/chat/conversations/${conversationId}/messages/${messageId}`,
+      { content }
+    );
+    return res.data.data;
+  },
+
+  async deleteMessage(
+    conversationId: string,
+    messageId: string
+  ): Promise<ChatMessage> {
+    const res = await apiClient.delete<ApiEnvelope<ChatMessage>>(
+      `/chat/conversations/${conversationId}/messages/${messageId}`
     );
     return res.data.data;
   },

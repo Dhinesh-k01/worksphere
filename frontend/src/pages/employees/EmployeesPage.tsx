@@ -9,14 +9,19 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  IconButton,
   MenuItem,
   Paper,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
+import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { AxiosError } from 'axios';
 import { Controller, useForm } from 'react-hook-form';
@@ -37,7 +42,22 @@ import {
   employeeService,
   EmploymentStatus,
 } from '../../services/employeeService';
+import { invitationService } from '../../services/invitationService';
 import { employeeFormSchema } from '../../validators/schemas';
+
+const getEmployeeInviteStatus = (row: EmployeeItem): 'invited' | 'active' | 'expired' | 'disabled' => {
+  const u = row.userId;
+  if (!u) return 'disabled';
+  if (u.status === 'disabled' || (!u.isActive && u.status !== 'invited')) return 'disabled';
+  if (u.status === 'active' || (u.isActive && !u.status)) return 'active';
+  if (u.status === 'invited') {
+    if (u.inviteExpiresAt && new Date(u.inviteExpiresAt).getTime() <= Date.now()) {
+      return 'expired';
+    }
+    return 'invited';
+  }
+  return 'disabled';
+};
 
 type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
 
@@ -75,6 +95,7 @@ export const EmployeesPage = () => {
     handleSubmit,
     reset,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<EmployeeFormValues>({
     resolver: zodResolver(employeeFormSchema),
@@ -296,6 +317,25 @@ export const EmployeesPage = () => {
     }
   };
 
+  const handleInviteAction = async (row: EmployeeItem, action: 'send' | 'resend' | 'revoke') => {
+    try {
+      if (action === 'send') {
+        await invitationService.inviteEmployee({ employeeId: row._id });
+        showSuccess(`Invitation sent to ${row.email}`);
+      } else if (action === 'resend' && row.userId?._id) {
+        await invitationService.resendInvite(row.userId._id);
+        showSuccess(`New invitation sent to ${row.email}`);
+      } else if (action === 'revoke' && row.userId?._id) {
+        await invitationService.revokeInvite(row.userId._id, 'Revoked by HR/Admin');
+        showSuccess(`Invitation/access revoked for ${row.email}`);
+      }
+      await loadEmployees();
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ message?: string }>;
+      showError(axiosErr.response?.data?.message || 'Invitation action failed');
+    }
+  };
+
   const columns: DataTableColumn<EmployeeItem>[] = [
     {
       id: 'employee',
@@ -333,43 +373,86 @@ export const EmployeesPage = () => {
       render: (row) => <StatusChip status={row.employmentStatus} />,
     },
     {
+      id: 'inviteStatus',
+      label: 'Login / Invite',
+      render: (row) => <StatusChip status={getEmployeeInviteStatus(row)} />,
+    },
+    {
       id: 'actions',
       label: 'Actions',
       align: 'right',
-      render: (row) => (
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
-          <Button
-            size="small"
-            startIcon={<VisibilityOutlinedIcon fontSize="small" />}
-            onClick={() => openProfile(row._id)}
-          >
-            Profile
-          </Button>
-          {hasPermission('employee.update') && (
-            <Button
-              size="small"
-              startIcon={<EditOutlinedIcon fontSize="small" />}
-              onClick={() => openEdit(row)}
-            >
-              Edit
-            </Button>
-          )}
-          {hasPermission('employee.delete') && row.employmentStatus !== 'inactive' && (
-            <Button
-              size="small"
-              color="warning"
-              onClick={() => setDeactivateTarget(row)}
-            >
-              Deactivate
-            </Button>
-          )}
-        </Stack>
-      ),
+      render: (row) => {
+        const inviteStatus = getEmployeeInviteStatus(row);
+        const canInvite = hasPermission('employee.create') || hasPermission('employee.update');
+        return (
+          <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+            <Tooltip title="View Profile">
+              <IconButton size="small" onClick={() => openProfile(row._id)}>
+                <VisibilityOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            {canInvite &&
+              row.employmentStatus !== 'inactive' &&
+              (inviteStatus === 'invited' || inviteStatus === 'expired') &&
+              row.userId?._id && (
+                <>
+                  <Tooltip title="Resend Invitation">
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      onClick={() => void handleInviteAction(row, 'resend')}
+                    >
+                      <SendOutlinedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Revoke Invitation">
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={() => void handleInviteAction(row, 'revoke')}
+                    >
+                      <CancelOutlinedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </>
+              )}
+            {canInvite && row.employmentStatus !== 'inactive' && !row.userId?._id && (
+              <Tooltip title="Send Invitation">
+                <IconButton
+                  size="small"
+                  color="primary"
+                  onClick={() => void handleInviteAction(row, 'send')}
+                >
+                  <SendOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            {hasPermission('employee.update') && (
+              <Tooltip title="Edit Employee">
+                <IconButton size="small" onClick={() => openEdit(row)}>
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            {hasPermission('employee.delete') && row.employmentStatus !== 'inactive' && (
+              <Tooltip title="Deactivate Employee">
+                <IconButton
+                  size="small"
+                  color="warning"
+                  onClick={() => setDeactivateTarget(row)}
+                >
+                  <BlockOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Stack>
+        );
+      },
     },
   ];
 
   return (
-    <Box sx={{ maxWidth: 1200 }}>
+    <Box sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"
@@ -656,14 +739,42 @@ export const EmployeesPage = () => {
                   )}
                 />
               </Stack>
-              <TextField
-                label="Profile Photo URL (optional)"
-                fullWidth
-                placeholder="https://..."
-                {...register('profilePhotoUrl')}
-                error={Boolean(errors.profilePhotoUrl)}
-                helperText={errors.profilePhotoUrl?.message}
-              />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+                <TextField
+                  label="Profile Photo URL (optional)"
+                  fullWidth
+                  placeholder="https://..."
+                  {...register('profilePhotoUrl')}
+                  error={Boolean(errors.profilePhotoUrl)}
+                  helperText={errors.profilePhotoUrl?.message}
+                />
+                <Button
+                  component="label"
+                  variant="outlined"
+                  sx={{ whiteSpace: 'nowrap', flexShrink: 0, height: 40 }}
+                >
+                  Upload Photo
+                  <input
+                    type="file"
+                    hidden
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        const { uploadFileToStorage } = await import('../../utils/uploadHelper');
+                        const { fileUrl } = await uploadFileToStorage(file, 'employees');
+                        setValue('profilePhotoUrl', fileUrl, { shouldValidate: true, shouldDirty: true });
+                        showSuccess('Photo uploaded');
+                      } catch {
+                        showError('Failed to upload photo');
+                      } finally {
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                </Button>
+              </Stack>
             </Stack>
           </DialogContent>
           <DialogActions>

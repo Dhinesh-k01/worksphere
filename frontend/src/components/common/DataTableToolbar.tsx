@@ -7,7 +7,6 @@ import {
   Paper,
   Stack,
   TextField,
-  Typography,
 } from '@mui/material';
 import {
   Clear as ClearIcon,
@@ -66,32 +65,56 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
             justifyContent: 'space-between',
           }}
         >
-          <TextField
-            size="small"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={searchPlaceholder}
-            sx={{ minWidth: { xs: '100%', sm: 280 }, flex: { sm: '1 1 280px' }, maxWidth: 420 }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon fontSize="small" color="action" />
-                </InputAdornment>
-              ),
-              endAdornment: search ? (
-                <InputAdornment position="end">
-                  <IconButton
-                    size="small"
-                    aria-label="Clear search"
-                    onClick={() => onSearchChange('')}
-                    edge="end"
-                  >
-                    <ClearIcon fontSize="small" />
-                  </IconButton>
-                </InputAdornment>
-              ) : undefined,
+          <Box
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 1.5,
+              alignItems: 'center',
+              flex: '1 1 auto',
+              minWidth: 0,
             }}
-          />
+          >
+            <TextField
+              size="small"
+              value={search}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={searchPlaceholder}
+              sx={{ minWidth: { xs: '100%', sm: 240 }, flex: { sm: '1 1 260px' }, maxWidth: 380 }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+                endAdornment: search ? (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      aria-label="Clear search"
+                      onClick={() => onSearchChange('')}
+                      edge="end"
+                    >
+                      <ClearIcon fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ) : undefined,
+              }}
+            />
+            {children && layout === 'inline' && (
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 1.5,
+                  alignItems: 'center',
+                  '& > *': { width: { xs: '100%', sm: 185 }, flexShrink: 0 },
+                }}
+              >
+                {children}
+              </Box>
+            )}
+          </Box>
 
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
             {onClearFiltersOnly && activeFilterCount > 0 && (
@@ -141,28 +164,6 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
         )}
 
         {footer}
-
-        {children && layout === 'inline' && (
-          <Box
-            sx={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 1.5,
-              alignItems: 'center',
-              pt: 0.5,
-            }}
-          >
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              fontWeight={600}
-              sx={{ mr: 0.5, textTransform: 'uppercase', letterSpacing: 0.5 }}
-            >
-              Filters:
-            </Typography>
-            {children}
-          </Box>
-        )}
       </Stack>
     </Paper>
   );

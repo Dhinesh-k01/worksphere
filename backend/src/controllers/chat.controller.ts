@@ -48,6 +48,25 @@ export const sendMessage = asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json(ApiResponse.success(message, 'Message sent'));
 });
 
+export const editMessage = asyncHandler(async (req: Request, res: Response) => {
+  const message = await chatService.editMessage(
+    req.user!,
+    req.params.conversationId as string,
+    req.params.messageId as string,
+    req.body.content
+  );
+  res.status(200).json(ApiResponse.success(message, 'Message updated'));
+});
+
+export const deleteMessage = asyncHandler(async (req: Request, res: Response) => {
+  const message = await chatService.deleteMessage(
+    req.user!,
+    req.params.conversationId as string,
+    req.params.messageId as string
+  );
+  res.status(200).json(ApiResponse.success(message, 'Message deleted'));
+});
+
 export const markConversationRead = asyncHandler(async (req: Request, res: Response) => {
   const result = await chatService.markRead(req.user!, req.params.conversationId as string);
   res.status(200).json(ApiResponse.success(result, 'Conversation marked as read'));

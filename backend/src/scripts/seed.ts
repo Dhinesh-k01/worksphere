@@ -1,4 +1,5 @@
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
+import { MENU_ITEMS } from '../config/menuRegistry.js';
 import {
   ADVANCED_PERMISSION_DEFINITIONS,
   ADVANCED_ROLE_DEFINITIONS,
@@ -58,18 +59,7 @@ const ROLE_DEFINITIONS = [
     permissionKeys: INITIAL_PERMISSIONS.map((p) => p.key).filter(
       (k) => k !== PERMISSIONS.EOD_RECEIVE_ALL
     ),
-    menuKeys: [
-      'dashboard',
-      'employees',
-      'departments',
-      'projects',
-      'tasks',
-      'attendance',
-      'leave',
-      'analytics',
-      'roles',
-      'audit',
-    ],
+    menuKeys: MENU_ITEMS.filter((m) => m.active).map((m) => m.id),
   },
   {
     name: 'Admin / HR Manager',

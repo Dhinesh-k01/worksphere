@@ -7,6 +7,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   List,
   ListItem,
   ListItemText,
@@ -14,9 +15,12 @@ import {
   Paper,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { AxiosError } from 'axios';
@@ -224,30 +228,32 @@ export const DepartmentsPage = () => {
       label: 'Actions',
       align: 'right',
       render: (row) => (
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
-          <Button
-            size="small"
-            startIcon={<VisibilityOutlinedIcon fontSize="small" />}
-            onClick={() => openDetails(row._id)}
-          >
-            View
-          </Button>
+        <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+          <Tooltip title="View Details">
+            <IconButton size="small" onClick={() => openDetails(row._id)}>
+              <VisibilityOutlinedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           {hasPermission('department.update') && (
             <>
-              <Button
-                size="small"
-                startIcon={<EditOutlinedIcon fontSize="small" />}
-                onClick={() => openEdit(row)}
-              >
-                Edit
-              </Button>
-              <Button
-                size="small"
-                color={row.isActive ? 'warning' : 'success'}
-                onClick={() => setToggleTarget(row)}
-              >
-                {row.isActive ? 'Deactivate' : 'Activate'}
-              </Button>
+              <Tooltip title="Edit Department">
+                <IconButton size="small" onClick={() => openEdit(row)}>
+                  <EditOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={row.isActive ? 'Deactivate' : 'Activate'}>
+                <IconButton
+                  size="small"
+                  color={row.isActive ? 'warning' : 'success'}
+                  onClick={() => setToggleTarget(row)}
+                >
+                  {row.isActive ? (
+                    <BlockOutlinedIcon fontSize="small" />
+                  ) : (
+                    <CheckCircleOutlineIcon fontSize="small" />
+                  )}
+                </IconButton>
+              </Tooltip>
             </>
           )}
         </Stack>
@@ -256,7 +262,7 @@ export const DepartmentsPage = () => {
   ];
 
   return (
-    <Box sx={{ maxWidth: 1160 }}>
+    <Box sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"

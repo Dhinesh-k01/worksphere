@@ -233,7 +233,7 @@ export const AttendanceMasterPage = () => {
   ];
 
   return (
-    <Box sx={{ maxWidth: 1320 }}>
+    <Box sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', lg: 'row' }}
         justifyContent="space-between"
