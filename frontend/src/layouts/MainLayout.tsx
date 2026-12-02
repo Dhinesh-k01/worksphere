@@ -28,23 +28,29 @@ import {
 import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined';
 import InstallMobileOutlinedIcon from '@mui/icons-material/InstallMobileOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import CircularProgress from '@mui/material/CircularProgress';
+import Tooltip from '@mui/material/Tooltip';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { CheckoutReminderDialog } from '../components/attendance/CheckoutReminderDialog';
 import { ReminderAlertDialog } from '../components/notifications/ReminderAlertDialog';
 import { AppBreadcrumbs } from '../components/common/AppBreadcrumbs';
 import { useToast } from '../components/common/ToastProvider';
+import { OnboardingWelcomeModal } from '../components/onboarding/OnboardingWelcomeModal';
+import { GuidedTourOverlay } from '../components/onboarding/GuidedTourOverlay';
+import { GettingStartedDrawer } from '../components/onboarding/GettingStartedDrawer';
 import {
   getCategorizedMenus,
   getMenuIcon,
   isMenuRouteActive,
   MENU_CATEGORIES,
 } from '../config/menuRegistry';
+import { getPermittedTourSteps } from '../config/onboardingTourConfig';
 import { useAuth } from '../context/AuthContext';
 import { usePermission } from '../hooks/usePermission';
 import { usePwa } from '../hooks/usePwa';
@@ -65,6 +71,15 @@ import {
   setUnreadCount,
   showCheckoutReminder,
 } from '../store/slices/notificationSlice';
+import {
+  fetchOnboarding,
+  replayOnboarding,
+  resetOnboardingClientState,
+  setActiveTourOpen,
+  setChecklistDrawerOpen,
+  setTourStepIndex,
+  updateOnboarding,
+} from '../store/slices/onboardingSlice';
 import { setMobileDrawerOpen, toggleMobileDrawer } from '../store/slices/uiSlice';
 import { initNotificationSound, playNotificationSound } from '../utils/notificationSound';
 
@@ -283,6 +298,108 @@ export const MainLayout = () => {
 
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(loadInitialExpanded);
 
+  const onboarding = useAppSelector((state) => state.onboarding);
+
+  useEffect(() => {
+    if (user) {
+      void dispatch(fetchOnboarding());
+    } else {
+      dispatch(resetOnboardingClientState());
+    }
+  }, [user, dispatch]);
+
+  const expandSidebarGroup = useCallback((groupId: string) => {
+    setExpandedGroups((prev) => {
+      if (prev[groupId]) return prev;
+      const next = { ...prev, [groupId]: true };
+      try {
+        localStorage.setItem(SIDEBAR_EXPANDED_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const permittedTourSteps = useMemo(() => {
+    if (!onboarding.progress) return [];
+    return getPermittedTourSteps(
+      onboarding.progress.journey,
+      hasPermission,
+      hasAnyPermission,
+      hasMenuKey
+    );
+  }, [onboarding.progress, hasPermission, hasAnyPermission, hasMenuKey]);
+
+  const showWelcomeModal = Boolean(
+    onboarding.loaded &&
+      onboarding.progress &&
+      !onboarding.progress.welcomeScreenCompleted &&
+      !onboarding.activeTourOpen &&
+      !onboarding.checklistDrawerOpen
+  );
+
+  const handleStartGuidedTour = async () => {
+    await dispatch(
+      updateOnboarding({
+        welcomeScreenCompleted: true,
+        tourStarted: true,
+        tourDismissed: false,
+        currentStep: 0,
+      })
+    );
+    dispatch(setTourStepIndex(0));
+    dispatch(setActiveTourOpen(true));
+  };
+
+  const handleOpenChecklistFromWelcome = async () => {
+    await dispatch(updateOnboarding({ welcomeScreenCompleted: true }));
+    dispatch(setChecklistDrawerOpen(true));
+  };
+
+  const handleDismissWelcome = async () => {
+    await dispatch(
+      updateOnboarding({
+        welcomeScreenCompleted: true,
+        tourDismissed: true,
+      })
+    );
+  };
+
+  const handleTourStepChange = (nextIndex: number, completedStepId?: string) => {
+    dispatch(setTourStepIndex(nextIndex));
+    void dispatch(
+      updateOnboarding({
+        tourStarted: true,
+        currentStep: nextIndex,
+        ...(completedStepId ? { completeStepId: completedStepId } : {}),
+      })
+    );
+  };
+
+  const handleTourSkip = () => {
+    dispatch(setActiveTourOpen(false));
+    if (isMobile) dispatch(setMobileDrawerOpen(false));
+    void dispatch(updateOnboarding({ tourDismissed: true }));
+  };
+
+  const handleTourFinish = (lastStepId?: string) => {
+    dispatch(setActiveTourOpen(false));
+    if (isMobile) dispatch(setMobileDrawerOpen(false));
+    void dispatch(
+      updateOnboarding({
+        tourCompleted: true,
+        tourDismissed: false,
+        ...(lastStepId ? { completeStepId: lastStepId } : {}),
+      })
+    );
+  };
+
+  const handleOpenHelpDrawer = () => {
+    void dispatch(fetchOnboarding());
+    dispatch(setChecklistDrawerOpen(true));
+  };
+
   const visibleCategories = useMemo(() => {
     const groups = getCategorizedMenus();
     return groups
@@ -377,6 +494,7 @@ export const MainLayout = () => {
           return (
             <Box key={category.id} sx={{ mb: 1 }}>
               <ListItemButton
+                data-tour={`menu-group-${category.id}`}
                 onClick={() => toggleGroup(category.id)}
                 sx={{
                   borderRadius: 1.5,
@@ -419,6 +537,7 @@ export const MainLayout = () => {
                     return (
                       <ListItem key={item.id} disablePadding sx={{ mb: 0.25 }}>
                         <ListItemButton
+                          data-tour={`menu-${item.id}`}
                           selected={isActive}
                           onClick={() => {
                             navigate(item.route);
@@ -568,8 +687,33 @@ export const MainLayout = () => {
                   Install App
                 </Button>
               )}
+              <Tooltip title="Help & Getting Started">
+                <IconButton
+                  size="small"
+                  data-tour="help-button"
+                  aria-label="Help and getting started"
+                  onClick={handleOpenHelpDrawer}
+                  sx={{
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                  }}
+                >
+                  <Badge
+                    variant="dot"
+                    color="warning"
+                    invisible={
+                      !onboarding.loaded || onboarding.completionPercentage === 100
+                    }
+                  >
+                    <HelpOutlineOutlinedIcon fontSize="small" />
+                  </Badge>
+                </IconButton>
+              </Tooltip>
+
               <IconButton
                 size="small"
+                data-tour="notifications-button"
                 aria-label="Notifications"
                 onClick={(e) => {
                   setNotifAnchor(e.currentTarget);
@@ -590,6 +734,7 @@ export const MainLayout = () => {
 
               <IconButton
                 size="small"
+                data-tour="user-profile-button"
                 onClick={(e) => setProfileAnchor(e.currentTarget)}
                 aria-label="User menu"
               >
@@ -801,6 +946,49 @@ export const MainLayout = () => {
         )}
         <Outlet />
       </Box>
+
+      {onboarding.progress && (
+        <>
+          <OnboardingWelcomeModal
+            open={showWelcomeModal}
+            userName={user?.firstName}
+            journey={onboarding.progress.journey}
+            completionPercentage={onboarding.completionPercentage}
+            saving={onboarding.saving}
+            onStartTour={handleStartGuidedTour}
+            onOpenChecklist={handleOpenChecklistFromWelcome}
+            onExploreMyself={handleDismissWelcome}
+            onSkip={handleDismissWelcome}
+          />
+
+          <GuidedTourOverlay
+            open={onboarding.activeTourOpen}
+            steps={permittedTourSteps}
+            currentStepIndex={onboarding.tourStepIndex}
+            currentPathname={location.pathname}
+            onNavigate={(route) => navigate(route)}
+            onExpandSidebarGroup={expandSidebarGroup}
+            onEnsureMobileSidebar={(open) => dispatch(setMobileDrawerOpen(open))}
+            onStepChange={handleTourStepChange}
+            onSkip={handleTourSkip}
+            onFinish={handleTourFinish}
+          />
+
+          <GettingStartedDrawer
+            open={onboarding.checklistDrawerOpen}
+            pathname={location.pathname}
+            progress={onboarding.progress}
+            checklist={onboarding.checklist}
+            completionPercentage={onboarding.completionPercentage}
+            recommendedNextStep={onboarding.recommendedNextStep}
+            saving={onboarding.saving}
+            onClose={() => dispatch(setChecklistDrawerOpen(false))}
+            onNavigateToStep={(route) => navigate(route)}
+            onReplayTour={() => void dispatch(replayOnboarding())}
+            onResumeTour={() => dispatch(setActiveTourOpen(true))}
+          />
+        </>
+      )}
     </Box>
   );
 };

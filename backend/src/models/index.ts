@@ -202,3 +202,8 @@ export {
   NotificationPreference,
   type INotificationPreference,
 } from './NotificationPreference.model.js';
+export {
+  OnboardingProgress,
+  type IOnboardingProgress,
+  type OnboardingJourney,
+} from './OnboardingProgress.model.js';

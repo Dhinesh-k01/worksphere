@@ -3,6 +3,7 @@ import authReducer from './slices/authSlice';
 import dashboardReducer from './slices/dashboardSlice';
 import metaReducer from './slices/metaSlice';
 import notificationReducer from './slices/notificationSlice';
+import onboardingReducer from './slices/onboardingSlice';
 import uiReducer from './slices/uiSlice';
 
 export const store = configureStore({
@@ -12,6 +13,7 @@ export const store = configureStore({
     dashboard: dashboardReducer,
     ui: uiReducer,
     notifications: notificationReducer,
+    onboarding: onboardingReducer,
   },
 });
 
