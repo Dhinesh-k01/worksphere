@@ -28,7 +28,9 @@ export const env = {
   awsS3Bucket: process.env.AWS_S3_BUCKET || '',
   // Public URL of the frontend, used for links inside emails.
   appPublicUrl: process.env.APP_PUBLIC_URL || process.env.CORS_ORIGIN || 'http://localhost:5173',
-  // Optional SMTP transport for EOD emails. Email delivery is skipped when unset.
+  // Optional email delivery: HTTPS APIs (Brevo / Resend) work on Render Free Tier; SMTP works locally.
+  brevoApiKey: process.env.BREVO_API_KEY || '',
+  resendApiKey: process.env.RESEND_API_KEY || '',
   smtpHost: process.env.SMTP_HOST || '',
   smtpPort: Number(process.env.SMTP_PORT) || 587,
   smtpSecure: process.env.SMTP_SECURE === 'true',
