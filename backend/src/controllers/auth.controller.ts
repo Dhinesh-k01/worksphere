@@ -10,9 +10,10 @@ const CSRF_COOKIE_NAME = 'ws_csrf_token';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const setAuthCookies = (res: Response, refreshToken: string, csrfToken: string) => {
+  const sameSite: 'none' | 'lax' = env.cookieSecure ? 'none' : 'lax';
   res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite,
     secure: env.cookieSecure,
     path: '/api/v1/auth',
     maxAge: SEVEN_DAYS_MS,
@@ -20,7 +21,7 @@ const setAuthCookies = (res: Response, refreshToken: string, csrfToken: string) 
 
   res.cookie(CSRF_COOKIE_NAME, csrfToken, {
     httpOnly: false,
-    sameSite: 'lax',
+    sameSite,
     secure: env.cookieSecure,
     path: '/',
     maxAge: SEVEN_DAYS_MS,
@@ -28,8 +29,17 @@ const setAuthCookies = (res: Response, refreshToken: string, csrfToken: string) 
 };
 
 const clearAuthCookies = (res: Response) => {
-  res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/v1/auth' });
-  res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
+  const sameSite: 'none' | 'lax' = env.cookieSecure ? 'none' : 'lax';
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    path: '/api/v1/auth',
+    sameSite,
+    secure: env.cookieSecure,
+  });
+  res.clearCookie(CSRF_COOKIE_NAME, {
+    path: '/',
+    sameSite,
+    secure: env.cookieSecure,
+  });
 };
 
 const getRequestMeta = (req: Request) => ({
@@ -39,9 +49,10 @@ const getRequestMeta = (req: Request) => ({
 
 export const getCsrfToken = asyncHandler(async (_req: Request, res: Response) => {
   const csrfToken = generateOpaqueToken(24);
+  const sameSite: 'none' | 'lax' = env.cookieSecure ? 'none' : 'lax';
   res.cookie(CSRF_COOKIE_NAME, csrfToken, {
     httpOnly: false,
-    sameSite: 'lax',
+    sameSite,
     secure: env.cookieSecure,
     path: '/',
     maxAge: SEVEN_DAYS_MS,
@@ -64,6 +75,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     ApiResponse.success(
       {
         accessToken: session.accessToken,
+        csrfToken: session.csrfToken,
         user: session.user,
       },
       'Login successful'
@@ -81,6 +93,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
       ApiResponse.success(
         {
           accessToken: session.accessToken,
+          csrfToken: session.csrfToken,
           user: session.user,
         },
         'Token refreshed'
