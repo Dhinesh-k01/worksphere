@@ -1,4 +1,4 @@
-import { apiClient, setAccessToken } from './api';
+import { apiClient, getCsrfToken, setAccessToken } from './api';
 import {
   AuthSessionData,
   AuthUser,
@@ -16,6 +16,9 @@ export const authService = {
 
   async refreshSession(): Promise<AuthSessionData | null> {
     try {
+      if (!getCsrfToken()) {
+        await apiClient.get<ApiEnvelope<{ csrfToken: string }>>('/auth/csrf-token');
+      }
       const res = await apiClient.post<ApiEnvelope<AuthSessionData>>('/auth/refresh');
       setAccessToken(res.data.data.accessToken);
       return res.data.data;

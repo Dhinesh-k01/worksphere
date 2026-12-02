@@ -17,6 +17,9 @@ export const setCsrfToken = (token: string | null) => {
   csrfTokenMemory = token;
 };
 
+export const getCsrfToken = (): string | null =>
+  csrfTokenMemory || getCookieValue('ws_csrf_token');
+
 export const setSessionExpiredHandler = (handler: (() => void) | null) => {
   onSessionExpired = handler;
 };
