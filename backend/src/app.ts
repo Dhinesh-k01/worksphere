@@ -27,7 +27,7 @@ app.use(
       if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ''))) {
         callback(null, true);
       } else {
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
+        callback(null, false);
       }
     },
     credentials: true,
